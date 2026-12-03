@@ -1,4 +1,3 @@
-// js/exams.js
 import { supabase, BELT_LEVELS, formatDateVN, sortByBeltLevel } from './config.js';
 
 const RESULT_OPTIONS = ['Chờ kết quả', 'Đạt', 'Không đạt'];
@@ -14,6 +13,9 @@ let examsList = [];
 let selectedExamId = null;
 let currentCandidates = [];
 let onStudentsPromotedCallback = null;
+let hasFullAdminAccess = true;
+let canAddCandidates = true;
+let canRemoveCandidate = true;
 
 function formatPersonName(rawName) {
   if (!rawName) return '';
@@ -67,18 +69,36 @@ function normalizeResultValue(rawVal) {
   return 'Chờ kết quả';
 }
 
-export async function initExamsModule(studentsList, onPromoted) {
+function applyExamPermissionsUI() {
+  const newExamBtn = document.getElementById('openNewExamModalBtn');
+  const deleteExamBtn = document.getElementById('deleteExamBtn');
+  const importExcelBtn = document.getElementById('importExamExcelBtn');
+  const exportTemplateBtn = document.getElementById('exportExamTemplateBtn');
+  const addCandidateBtn = document.getElementById('openAddCandidateBtn');
+
+  newExamBtn?.classList.toggle('hidden', !hasFullAdminAccess);
+  deleteExamBtn?.classList.toggle('hidden', !hasFullAdminAccess);
+  importExcelBtn?.classList.toggle('hidden', !hasFullAdminAccess);
+  exportTemplateBtn?.classList.toggle('hidden', !hasFullAdminAccess);
+  addCandidateBtn?.classList.toggle('hidden', !canAddCandidates);
+}
+
+export async function initExamsModule(studentsList, onPromoted, options = {}) {
+  hasFullAdminAccess = options.isAdmin !== undefined ? Boolean(options.isAdmin) : true;
+  canAddCandidates = options.canAddCandidate !== undefined ? Boolean(options.canAddCandidate) : hasFullAdminAccess;
+  canRemoveCandidate = options.canRemoveCandidate !== undefined
+    ? Boolean(options.canRemoveCandidate)
+    : (hasFullAdminAccess || canAddCandidates);
+
   activeStudents = sortByBeltLevel(
     (studentsList || []).filter(s => s.status === 'Đang tập'),
-    s => s.current_belt
+    s => s.current_belt,
+    s => s.full_name,
+    s => s.gender
   );
   onStudentsPromotedCallback = onPromoted || null;
 
-  const currentBeltSelect = document.getElementById('candidateCurrentBelt');
-  if (currentBeltSelect) {
-    currentBeltSelect.innerHTML = BELT_LEVELS.map(b => `<option value="${b}">${b}</option>`).join('');
-  }
-
+  applyExamPermissionsUI();
   setupExamModals();
   setupExamExcelEvents();
   await loadExamsList();
@@ -87,7 +107,9 @@ export async function initExamsModule(studentsList, onPromoted) {
 export async function refreshExamsStudents(studentsList) {
   activeStudents = sortByBeltLevel(
     (studentsList || []).filter(s => s.status === 'Đang tập'),
-    s => s.current_belt
+    s => s.current_belt,
+    s => s.full_name,
+    s => s.gender
   );
   if (selectedExamId) {
     await loadExamCandidates(selectedExamId);
@@ -99,6 +121,7 @@ function setupExamExcelEvents() {
 
   const fileInput = document.getElementById('importExamExcelInput');
   document.getElementById('importExamExcelBtn')?.addEventListener('click', () => {
+    if (!hasFullAdminAccess) return;
     if (!selectedExamId) {
       alert('Vui lòng chọn một kỳ thi trước khi nhập file Excel.');
       return;
@@ -119,10 +142,7 @@ function setupExamExcelEvents() {
 
 async function exportExamTemplateExcel() {
   try {
-    if (!selectedExamId) {
-      alert('Vui lòng chọn một kỳ thi trước khi xuất file mẫu.');
-      return;
-    }
+    if (!hasFullAdminAccess || !selectedExamId) return;
     const ExcelJS = window.ExcelJS;
     if (!ExcelJS) {
       throw new Error('Thư viện ExcelJS chưa tải xong. Vui lòng tải lại trang.');
@@ -214,10 +234,7 @@ async function exportExamTemplateExcel() {
 
 async function handleImportExamExcel(file) {
   try {
-    if (!selectedExamId) {
-      alert('Vui lòng chọn một kỳ thi trước khi nhập file Excel.');
-      return;
-    }
+    if (!hasFullAdminAccess || !selectedExamId) return;
 
     const ExcelJS = window.ExcelJS;
     if (!ExcelJS) {
@@ -274,15 +291,8 @@ async function handleImportExamExcel(file) {
         continue;
       }
 
-      const finalCurrentBelt = currentBeltCell || matchedStudent.current_belt;
+      const finalCurrentBelt = matchedStudent.current_belt || currentBeltCell;
       const finalTargetBelt = getNextBeltSuggestion(finalCurrentBelt);
-
-      if (finalCurrentBelt && finalCurrentBelt !== matchedStudent.current_belt) {
-        await supabase
-          .from('students')
-          .update({ current_belt: finalCurrentBelt })
-          .eq('id', matchedStudent.id);
-      }
 
       const { error: upsertErr } = await supabase
         .from('exam_results')
@@ -388,6 +398,7 @@ window.selectExam = async (examId) => {
   document.getElementById('examDetailContainer').classList.remove('hidden');
   document.getElementById('selectedExamTitle').textContent = exam.exam_name;
   document.getElementById('selectedExamDate').textContent = `Ngày thi: ${formatDateVN(exam.exam_date)}`;
+  applyExamPermissionsUI();
 
   await loadExamCandidates(examId);
 };
@@ -395,7 +406,7 @@ window.selectExam = async (examId) => {
 async function loadExamCandidates(examId) {
   const { data, error } = await supabase
     .from('exam_results')
-    .select('*, students(id, student_code, full_name, current_belt)')
+    .select('*, students(id, student_code, full_name, current_belt, gender)')
     .eq('exam_id', examId);
 
   if (error) {
@@ -406,12 +417,29 @@ async function loadExamCandidates(examId) {
   currentCandidates = sortByBeltLevel(
     data || [],
     item => item.students?.current_belt || item.target_belt,
-    item => item.students?.full_name || ''
+    item => item.students?.full_name || '',
+    item => item.students?.gender || ''
   );
   renderExamCandidates();
 }
 
+function updateCandidateCountDisplay() {
+  const total = currentCandidates.length;
+  const badgeEl = document.getElementById('examCandidateCountBadge');
+  if (badgeEl) {
+    badgeEl.textContent = `${total} thí sinh`;
+  }
+
+  const exam = examsList.find(e => e.id === selectedExamId);
+  const dateEl = document.getElementById('selectedExamDate');
+  if (exam && dateEl && !badgeEl) {
+    dateEl.textContent = `Ngày thi: ${formatDateVN(exam.exam_date)} • Số lượng thí sinh: ${total}`;
+  }
+}
+
 function renderExamCandidates() {
+  updateCandidateCountDisplay();
+
   const tbody = document.getElementById('examCandidatesBody');
   if (!tbody) return;
 
@@ -424,6 +452,28 @@ function renderExamCandidates() {
     const st = c.students || {};
     const currentResult = c.result || 'Chờ kết quả';
     const computedTargetBelt = getNextBeltSuggestion(st.current_belt) || c.target_belt || '-';
+    const safeName = String(st.full_name || '').replace(/'/g, "\\'");
+
+    const resultControl = hasFullAdminAccess
+      ? `<select
+           onchange="window.onCandidateResultChange('${c.id}', '${c.student_id}', '${computedTargetBelt}', this.value)"
+           class="w-full px-2 py-1 border border-slate-300 rounded-lg text-sm bg-white"
+         >
+           <option value="Chờ kết quả" ${currentResult === 'Chờ kết quả' ? 'selected' : ''}>Chờ kết quả</option>
+           <option value="Đạt" ${currentResult === 'Đạt' ? 'selected' : ''}>Đạt</option>
+           <option value="Không đạt" ${currentResult === 'Không đạt' ? 'selected' : ''}>Không đạt</option>
+         </select>`
+      : `<span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">${currentResult}</span>`;
+
+    const deleteControl = canRemoveCandidate
+      ? `<button
+           type="button"
+           onclick="window.removeCandidate('${c.id}', '${safeName}')"
+           class="text-xs font-semibold text-red-600 hover:underline"
+         >
+           Xóa
+         </button>`
+      : '';
 
     return `
       <tr>
@@ -433,31 +483,15 @@ function renderExamCandidates() {
         </td>
         <td class="py-2.5 px-3 text-slate-600">${st.current_belt || '-'}</td>
         <td class="py-2.5 px-3 font-semibold text-blue-900">${computedTargetBelt}</td>
-        <td class="py-2.5 px-3">
-          <select
-            onchange="window.onCandidateResultChange('${c.id}', '${c.student_id}', '${computedTargetBelt}', this.value)"
-            class="w-full px-2 py-1 border border-slate-300 rounded-lg text-sm bg-white"
-          >
-            <option value="Chờ kết quả" ${currentResult === 'Chờ kết quả' ? 'selected' : ''}>Chờ kết quả</option>
-            <option value="Đạt" ${currentResult === 'Đạt' ? 'selected' : ''}>Đạt</option>
-            <option value="Không đạt" ${currentResult === 'Không đạt' ? 'selected' : ''}>Không đạt</option>
-          </select>
-        </td>
-        <td class="py-2.5 px-3 text-right whitespace-nowrap">
-          <button
-            type="button"
-            onclick="window.removeCandidate('${c.id}')"
-            class="text-xs font-semibold text-red-600 hover:underline"
-          >
-            Xóa
-          </button>
-        </td>
+        <td class="py-2.5 px-3">${resultControl}</td>
+        <td class="py-2.5 px-3 text-right whitespace-nowrap">${deleteControl}</td>
       </tr>
     `;
   }).join('');
 }
 
 window.onCandidateResultChange = async (candidateId, studentId, targetBelt, nextResult) => {
+  if (!hasFullAdminAccess) return;
   const resultVal = nextResult || 'Chờ kết quả';
 
   const { error } = await supabase
@@ -490,7 +524,7 @@ window.onCandidateResultChange = async (candidateId, studentId, targetBelt, next
 };
 
 window.removeCandidate = async (candidateId) => {
-  if (!confirm('Xóa thí sinh này khỏi kỳ thi?')) return;
+  if (!canRemoveCandidate) return;
   const { error } = await supabase.from('exam_results').delete().eq('id', candidateId);
   if (error) {
     alert('Lỗi xóa thí sinh: ' + error.message);
@@ -499,12 +533,22 @@ window.removeCandidate = async (candidateId) => {
   await loadExamCandidates(selectedExamId);
 };
 
-function updateTargetBeltPreview() {
-  const currentBeltSelect = document.getElementById('candidateCurrentBelt');
-  const previewEl = document.getElementById('candidateTargetBeltPreview');
-  if (!currentBeltSelect || !previewEl) return;
-  const nextBelt = getNextBeltSuggestion(currentBeltSelect.value);
-  previewEl.textContent = `Cấp đai dự thi tự động: ${nextBelt || '-'}`;
+function updateAutoBeltInfoPreview() {
+  const studentSelect = document.getElementById('candidateStudentSelect');
+  const currentInfoEl = document.getElementById('candidateAutoCurrentBeltText');
+  const targetInfoEl = document.getElementById('candidateTargetBeltPreview');
+  if (!studentSelect) return;
+
+  const st = activeStudents.find(s => s.id === studentSelect.value);
+  const currentBelt = st?.current_belt || BELT_LEVELS[0] || '-';
+  const nextBelt = getNextBeltSuggestion(currentBelt);
+
+  if (currentInfoEl) {
+    currentInfoEl.textContent = `Cấp đai hiện tại (tự chọn): ${currentBelt}`;
+  }
+  if (targetInfoEl) {
+    targetInfoEl.textContent = `Cấp đai dự thi tự động: ${nextBelt || '-'}`;
+  }
 }
 
 function setupExamModals() {
@@ -512,6 +556,7 @@ function setupExamModals() {
   const newExamForm = document.getElementById('newExamForm');
 
   document.getElementById('openNewExamModalBtn')?.addEventListener('click', () => {
+    if (!hasFullAdminAccess) return;
     newExamForm.reset();
     document.getElementById('examDateInput').valueAsDate = new Date();
     newExamModal.classList.remove('hidden');
@@ -523,6 +568,7 @@ function setupExamModals() {
 
   newExamForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!hasFullAdminAccess) return;
     const examName = document.getElementById('examNameInput').value.trim();
     const examDate = document.getElementById('examDateInput').value;
     if (!examName || !examDate) return;
@@ -546,7 +592,7 @@ function setupExamModals() {
   });
 
   document.getElementById('deleteExamBtn')?.addEventListener('click', async () => {
-    if (!selectedExamId) return;
+    if (!hasFullAdminAccess || !selectedExamId) return;
     if (!confirm('Bạn có chắc chắn muốn xóa kỳ thi này và toàn bộ danh sách thí sinh bên trong?')) return;
 
     const { error } = await supabase.from('exams').delete().eq('id', selectedExamId);
@@ -564,14 +610,15 @@ function setupExamModals() {
   const addCandidateModal = document.getElementById('addCandidateModal');
   const addCandidateForm = document.getElementById('addCandidateForm');
   const studentSelect = document.getElementById('candidateStudentSelect');
-  const currentBeltSelect = document.getElementById('candidateCurrentBelt');
 
   document.getElementById('openAddCandidateBtn')?.addEventListener('click', () => {
-    if (!selectedExamId) return;
+    if (!canAddCandidates || !selectedExamId) return;
     const existingIds = new Set(currentCandidates.map(c => c.student_id));
     const available = sortByBeltLevel(
       activeStudents.filter(s => !existingIds.has(s.id)),
-      s => s.current_belt
+      s => s.current_belt,
+      s => s.full_name,
+      s => s.gender
     );
 
     if (available.length === 0) {
@@ -583,23 +630,11 @@ function setupExamModals() {
       .map(s => `<option value="${s.id}">${s.student_code ? `[${s.student_code}] ` : ''}${s.full_name} — ${s.current_belt}</option>`)
       .join('');
 
-    const firstStudent = available[0];
-    if (currentBeltSelect && firstStudent.current_belt) {
-      currentBeltSelect.value = firstStudent.current_belt;
-    }
-    updateTargetBeltPreview();
+    updateAutoBeltInfoPreview();
     addCandidateModal.classList.remove('hidden');
   });
 
-  studentSelect?.addEventListener('change', () => {
-    const st = activeStudents.find(s => s.id === studentSelect.value);
-    if (st && currentBeltSelect && st.current_belt) {
-      currentBeltSelect.value = st.current_belt;
-      updateTargetBeltPreview();
-    }
-  });
-
-  currentBeltSelect?.addEventListener('change', updateTargetBeltPreview);
+  studentSelect?.addEventListener('change', updateAutoBeltInfoPreview);
 
   const closeCandidateModal = () => addCandidateModal.classList.add('hidden');
   document.getElementById('closeCandidateModalBtn')?.addEventListener('click', closeCandidateModal);
@@ -607,19 +642,14 @@ function setupExamModals() {
 
   addCandidateForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!selectedExamId) return;
+    if (!canAddCandidates || !selectedExamId) return;
     const studentId = studentSelect.value;
-    const chosenCurrentBelt = currentBeltSelect?.value || '';
-    const autoTargetBelt = getNextBeltSuggestion(chosenCurrentBelt);
-    if (!studentId || !autoTargetBelt) return;
-
     const st = activeStudents.find(s => s.id === studentId);
-    if (st && chosenCurrentBelt && chosenCurrentBelt !== st.current_belt) {
-      await supabase
-        .from('students')
-        .update({ current_belt: chosenCurrentBelt })
-        .eq('id', studentId);
-    }
+    if (!st) return;
+
+    const chosenCurrentBelt = st.current_belt || BELT_LEVELS[0];
+    const autoTargetBelt = getNextBeltSuggestion(chosenCurrentBelt);
+    if (!autoTargetBelt) return;
 
     const { error } = await supabase
       .from('exam_results')
@@ -636,10 +666,6 @@ function setupExamModals() {
     }
 
     closeCandidateModal();
-    if (typeof onStudentsPromotedCallback === 'function') {
-      await onStudentsPromotedCallback();
-    } else {
-      await loadExamCandidates(selectedExamId);
-    }
+    await loadExamCandidates(selectedExamId);
   });
 }
