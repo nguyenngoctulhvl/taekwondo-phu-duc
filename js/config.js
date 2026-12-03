@@ -1,96 +1,28 @@
 // js/config.js
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
 
-const SUPABASE_URL = 'https://icfhbxlmqghbxqfcpmhu.supabase.co';
-const SUPABASE_ANON_KEY = 'sb_publishable_2mHb1zhM0QxP3JNpMjIUQA_G_j1Pqn8';
+export const SUPABASE_URL = 'https://icfhbxlmqghbxqfcpmhu.supabase.co';
+export const SUPABASE_ANON_KEY = 'sb_publishable_2mHb1zhM0QxP3JNpMjIUQA_G_j1Pqn8';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 export const BELT_LEVELS = [
   'Cấp 10 - Đai Trắng',
-  'Cấp 9 - Đai Trắng 1 vạch',
-  'Cấp 8 - Đai Trắng 2 vạch',
-  'Cấp 7 - Đai Vàng',
-  'Cấp 6 - Đai Xanh lá',
-  'Cấp 5 - Đai Xanh dương',
-  'Cấp 4 - Đai Đỏ',
-  'Cấp 3 - Đai Đỏ 1 vạch',
-  'Cấp 2 - Đai Đỏ 2 vạch',
-  'Cấp 1 - Đai Đỏ 3 vạch',
-  '1 Đẳng',
-  '2 Đẳng',
-  '3 Đẳng',
-  '4 Đẳng',
-  '5 Đẳng',
-  '6 Đẳng',
-  '7 Đẳng',
-  '8 Đẳng',
-  '9 Đẳng'
+  'Cấp 9 - Đai Vàng 1',
+  'Cấp 8 - Đai Vàng 2',
+  'Cấp 7 - Đai Xanh 1',
+  'Cấp 6 - Đai Xanh 2',
+  'Cấp 5 - Đai Xanh 3',
+  'Cấp 4 - Đai Đỏ 1',
+  'Cấp 3 - Đai Đỏ 2',
+  'Cấp 2 - Đai Đỏ 3',
+  'Cấp 1 - Đai Đỏ 4',
+  '1 Đẳng - Huyền Đai',
+  '2 Đẳng - Huyền Đai',
+  '3 Đẳng - Huyền Đai',
+  '4 Đẳng - Huyền Đai',
+  '5 Đẳng - Huyền Đai'
 ];
-
-export function getBeltRankIndex(beltName) {
-  if (!beltName) return 999;
-  const normalized = String(beltName).trim().toLowerCase();
-
-  const exactIdx = BELT_LEVELS.findIndex(b => b.toLowerCase() === normalized);
-  if (exactIdx !== -1) return exactIdx;
-
-  const capMatch = normalized.match(/c[aấ]p\s*(\d+)/);
-  if (capMatch) {
-    const capNum = parseInt(capMatch[1], 10);
-    if (capNum >= 1 && capNum <= 10) {
-      return 10 - capNum;
-    }
-  }
-
-  const dangMatch = normalized.match(/(\d+)\s*[đd][aă]ng/);
-  if (dangMatch) {
-    const dangNum = parseInt(dangMatch[1], 10);
-    if (dangNum >= 1 && dangNum <= 9) {
-      return 9 + dangNum;
-    }
-  }
-
-  return 999;
-}
-
-export function getGenderRank(gender) {
-  const val = String(gender || '').trim().toLowerCase();
-  if (val === 'nam' || val === 'male' || val === 'm') return 0;
-  if (val === 'nữ' || val === 'nu' || val === 'female' || val === 'f') return 1;
-  return 2;
-}
-
-export function sortByBeltLevel(
-  list,
-  beltSelector = item => item.current_belt,
-  nameSelector = item => item.full_name,
-  genderSelector = item => item.gender
-) {
-  return [...(list || [])].sort((a, b) => {
-    const rankA = getBeltRankIndex(beltSelector(a));
-    const rankB = getBeltRankIndex(beltSelector(b));
-    if (rankA !== rankB) return rankA - rankB;
-
-    const genderA = getGenderRank(genderSelector(a));
-    const genderB = getGenderRank(genderSelector(b));
-    if (genderA !== genderB) return genderA - genderB;
-
-    return String(nameSelector(a) || '').localeCompare(String(nameSelector(b) || ''), 'vi');
-  });
-}
-
-export function formatTimeVN(isoStr) {
-  if (!isoStr) return '';
-  const dt = new Date(isoStr);
-  if (Number.isNaN(dt.getTime())) return '';
-  return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  }).format(dt);
-}
 
 export function formatDateVN(dateStr) {
   if (!dateStr) return '-';
@@ -99,11 +31,13 @@ export function formatDateVN(dateStr) {
     return `${match[3]}/${match[2]}/${match[1]}`;
   }
   const dt = new Date(dateStr);
-  if (Number.isNaN(dt.getTime())) return '-';
-  const d = String(dt.getDate()).padStart(2, '0');
-  const m = String(dt.getMonth() + 1).padStart(2, '0');
-  const y = dt.getFullYear();
-  return `${d}/${m}/${y}`;
+  if (Number.isNaN(dt.getTime())) return String(dateStr);
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric'
+  }).format(dt);
 }
 
 export function formatTimeVN(isoStr) {
@@ -116,4 +50,37 @@ export function formatTimeVN(isoStr) {
     minute: '2-digit',
     hour12: false
   }).format(dt);
+}
+
+export function getBeltRankIndex(beltStr) {
+  if (!beltStr) return Number.MAX_SAFE_INTEGER;
+  const idx = BELT_LEVELS.indexOf(String(beltStr).trim());
+  return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER - 1;
+}
+
+export function sortByBeltLevel(items, getBeltFn, getNameFn, getGenderFn) {
+  const arr = Array.isArray(items) ? [...items] : [];
+  return arr.sort((a, b) => {
+    const beltA = getBeltFn ? getBeltFn(a) : '';
+    const beltB = getBeltFn ? getBeltFn(b) : '';
+    const rankA = getBeltRankIndex(beltA);
+    const rankB = getBeltRankIndex(beltB);
+
+    if (rankA !== rankB) {
+      return rankA - rankB;
+    }
+
+    const genderA = String(getGenderFn ? getGenderFn(a) : '').trim().toLowerCase();
+    const genderB = String(getGenderFn ? getGenderFn(b) : '').trim().toLowerCase();
+    const isMaleA = genderA === 'nam' || genderA === 'male' ? 0 : 1;
+    const isMaleB = genderB === 'nam' || genderB === 'male' ? 0 : 1;
+
+    if (isMaleA !== isMaleB) {
+      return isMaleA - isMaleB;
+    }
+
+    const nameA = String(getNameFn ? getNameFn(a) : '').trim();
+    const nameB = String(getNameFn ? getNameFn(b) : '').trim();
+    return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
+  });
 }
