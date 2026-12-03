@@ -1,8 +1,8 @@
 // js/config.js
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js/+esm';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-export const SUPABASE_URL = 'https://icfhbxlmqghbxqfcpmhu.supabase.co';
-export const SUPABASE_ANON_KEY = 'sb_publishable_2mHb1zhM0QxP3JNpMjIUQA_G_j1Pqn8';
+const SUPABASE_URL = 'https://icfhbxlmqghbxqfcpmhu.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_2mHb1zhM0QxP3JNpMjIUQA_G_j1Pqn8';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -28,6 +28,41 @@ export const BELT_LEVELS = [
   '9 Đẳng'
 ];
 
+export function getBeltRankIndex(beltName) {
+  if (!beltName) return 999;
+  const normalized = String(beltName).trim().toLowerCase();
+
+  const exactIdx = BELT_LEVELS.findIndex(b => b.toLowerCase() === normalized);
+  if (exactIdx !== -1) return exactIdx;
+
+  const capMatch = normalized.match(/c[aấ]p\s*(\d+)/);
+  if (capMatch) {
+    const capNum = parseInt(capMatch[1], 10);
+    if (capNum >= 1 && capNum <= 10) {
+      return 10 - capNum;
+    }
+  }
+
+  const dangMatch = normalized.match(/(\d+)\s*[đd][aă]ng/);
+  if (dangMatch) {
+    const dangNum = parseInt(dangMatch[1], 10);
+    if (dangNum >= 1 && dangNum <= 9) {
+      return 9 + dangNum;
+    }
+  }
+
+  return 999;
+}
+
+export function sortByBeltLevel(list, beltSelector = item => item.current_belt, nameSelector = item => item.full_name) {
+  return [...(list || [])].sort((a, b) => {
+    const rankA = getBeltRankIndex(beltSelector(a));
+    const rankB = getBeltRankIndex(beltSelector(b));
+    if (rankA !== rankB) return rankA - rankB;
+    return String(nameSelector(a) || '').localeCompare(String(nameSelector(b) || ''), 'vi');
+  });
+}
+
 export function formatDateVN(dateStr) {
   if (!dateStr) return '-';
   const match = String(dateStr).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -35,56 +70,9 @@ export function formatDateVN(dateStr) {
     return `${match[3]}/${match[2]}/${match[1]}`;
   }
   const dt = new Date(dateStr);
-  if (Number.isNaN(dt.getTime())) return String(dateStr);
-  return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric'
-  }).format(dt);
-}
-
-export function formatTimeVN(isoStr) {
-  if (!isoStr) return '';
-  const dt = new Date(isoStr);
-  if (Number.isNaN(dt.getTime())) return '';
-  return new Intl.DateTimeFormat('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  }).format(dt);
-}
-
-export function getBeltRankIndex(beltStr) {
-  if (!beltStr) return Number.MAX_SAFE_INTEGER;
-  const idx = BELT_LEVELS.indexOf(String(beltStr).trim());
-  return idx >= 0 ? idx : Number.MAX_SAFE_INTEGER - 1;
-}
-
-export function sortByBeltLevel(items, getBeltFn, getNameFn, getGenderFn) {
-  const arr = Array.isArray(items) ? [...items] : [];
-  return arr.sort((a, b) => {
-    const beltA = getBeltFn ? getBeltFn(a) : '';
-    const beltB = getBeltFn ? getBeltFn(b) : '';
-    const rankA = getBeltRankIndex(beltA);
-    const rankB = getBeltRankIndex(beltB);
-
-    if (rankA !== rankB) {
-      return rankA - rankB;
-    }
-
-    const genderA = String(getGenderFn ? getGenderFn(a) : '').trim().toLowerCase();
-    const genderB = String(getGenderFn ? getGenderFn(b) : '').trim().toLowerCase();
-    const isMaleA = genderA === 'nam' || genderA === 'male' ? 0 : 1;
-    const isMaleB = genderB === 'nam' || genderB === 'male' ? 0 : 1;
-
-    if (isMaleA !== isMaleB) {
-      return isMaleA - isMaleB;
-    }
-
-    const nameA = String(getNameFn ? getNameFn(a) : '').trim();
-    const nameB = String(getNameFn ? getNameFn(b) : '').trim();
-    return nameA.localeCompare(nameB, 'vi', { sensitivity: 'base' });
-  });
+  if (Number.isNaN(dt.getTime())) return '-';
+  const d = String(dt.getDate()).padStart(2, '0');
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const y = dt.getFullYear();
+  return `${d}/${m}/${y}`;
 }

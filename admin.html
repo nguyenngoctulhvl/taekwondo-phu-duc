@@ -1,197 +1,126 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Quản Trị CLB Taekwondo Phú Đức</title>
-  <link rel="icon" href="data:," />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    body {
-      font-family: 'Be Vietnam Pro', sans-serif;
-    }
-
-    .tab-btn {
-      color: #dbeafe;
-      background-color: transparent;
-      border: 1px solid transparent;
-      white-space: nowrap;
-      transition: all 0.18s ease;
-    }
-
-    .tab-btn:hover {
-      background-color: rgba(30, 64, 175, 0.75);
-      color: #ffffff;
-    }
-
-    .tab-btn.is-active {
-      background-color: #ffffff !important;
-      color: #172554 !important;
-      font-weight: 700 !important;
-      border-color: #ffffff !important;
-      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.28);
-    }
-
-    @media (max-width: 640px) {
-      table th,
-      table td,
-      #tab-students table th,
-      #tab-students table td {
-        white-space: nowrap;
-        vertical-align: middle;
-      }
-
-      #tab-students table th,
-      #tab-students table td {
-        padding-top: 0.75rem;
-        padding-bottom: 0.75rem;
-      }
-    }
+    body { font-family: 'Be Vietnam Pro', sans-serif; }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 min-h-screen flex flex-col">
-  <!-- Header & Navigation -->
-  <header class="bg-blue-900 text-white shadow-md sticky top-0 z-30">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <div>
-          <div class="flex items-center gap-2 flex-wrap">
-            <h1 class="text-base sm:text-xl font-extrabold tracking-wide uppercase">TAEKWONDO PHÚ ĐỨC</h1>
-            <span id="roleBadge" class="inline-block bg-blue-800 border border-blue-600 text-blue-100 text-xs font-semibold px-2.5 py-0.5 rounded-full">
-              Đang tải...
-            </span>
-          </div>
-          <p class="text-xs text-blue-200 hidden sm:block">Hệ thống quản lý võ sinh, điểm danh, học phí &amp; thi thăng cấp</p>
-        </div>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+
+  <!-- Top Navigation -->
+  <nav class="bg-blue-900 text-white shadow-md sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap justify-between items-center gap-3">
+      <div class="flex items-center gap-3">
+        <span class="font-bold text-lg uppercase tracking-wide">Taekwondo Phú Đức</span>
+        <span id="roleBadge" class="text-xs px-2.5 py-0.5 rounded-full bg-blue-700 text-blue-100 font-medium">
+          Đang tải...
+        </span>
       </div>
 
-      <div class="flex items-center gap-2 sm:gap-3 shrink-0">
-        <a href="index.html" class="text-xs sm:text-sm underline text-blue-100 hover:text-white font-medium whitespace-nowrap">
+      <div class="flex items-center gap-3">
+        <a href="index.html" target="_blank" class="text-xs sm:text-sm text-blue-200 hover:text-white underline">
           Xem trang tra cứu
         </a>
-        <button id="logoutBtn" type="button" class="bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-1.5 rounded-lg transition whitespace-nowrap">
+        <button id="logoutBtn" class="bg-red-600 hover:bg-red-700 text-xs sm:text-sm px-3 py-1.5 rounded-lg font-medium transition">
           Đăng xuất
         </button>
       </div>
     </div>
 
-    <!-- Tabs Bar -->
-    <nav aria-label="Danh mục quản trị" class="bg-blue-950/70 border-t border-blue-800/80">
-      <div class="max-w-7xl mx-auto px-4 py-2 flex items-center gap-2 overflow-x-auto">
-        <button type="button" data-tab="students" class="tab-btn is-active px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold">
+    <!-- Thanh chuyển đổi chức năng (Tabs) -->
+    <div class="bg-blue-950/50 border-t border-blue-800">
+      <div class="max-w-7xl mx-auto px-4 flex overflow-x-auto gap-1 py-2 text-sm">
+        <button data-tab="students" class="tab-btn bg-white text-blue-900 font-bold px-4 py-2 rounded-lg whitespace-nowrap">
           1. Hồ sơ Võ sinh
         </button>
-        <button type="button" data-tab="attendance" class="tab-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold">
+        <button data-tab="attendance" class="tab-btn text-blue-200 hover:bg-blue-800 px-4 py-2 rounded-lg font-medium whitespace-nowrap">
           2. Điểm danh buổi tập
         </button>
-        <button type="button" data-tab="tuition" class="tab-btn admin-only px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold">
+        <button data-tab="tuition" class="tab-btn text-blue-200 hover:bg-blue-800 px-4 py-2 rounded-lg font-medium whitespace-nowrap">
           3. Quản lý Học phí
         </button>
-        <button type="button" data-tab="exams" class="tab-btn admin-only px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold">
+        <button data-tab="exams" class="tab-btn admin-only text-blue-200 hover:bg-blue-800 px-4 py-2 rounded-lg font-medium whitespace-nowrap">
           4. Thi thăng cấp đai
         </button>
-        <button type="button" data-tab="staff" class="tab-btn admin-only px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold">
+        <button data-tab="staff" class="tab-btn admin-only text-blue-200 hover:bg-blue-800 px-4 py-2 rounded-lg font-medium whitespace-nowrap">
           5. Tài khoản cấp dưới
         </button>
       </div>
-    </nav>
-  </header>
+    </div>
+  </nav>
 
   <!-- Main Content -->
-  <main class="max-w-7xl w-full mx-auto px-4 py-6 flex-1 space-y-6">
-    <!-- TAB 1: HỒ SƠ VÕ SINH -->
-    <section id="tab-students" class="space-y-6">
-      <!-- Thống kê nhanh -->
-      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-xs font-bold uppercase text-slate-500">Tổng võ sinh</p>
-          <p id="statTotal" class="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1">0</p>
+  <main class="max-w-7xl mx-auto px-4 py-6">
+
+    <!-- ========================================== -->
+    <!-- MODULE 1: QUẢN LÝ HỒ SƠ VÕ SINH            -->
+    <!-- ========================================== -->
+    <section id="tab-students">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500 uppercase font-semibold">Tổng võ sinh</div>
+          <div id="statTotal" class="text-2xl font-bold text-slate-900 mt-1">0</div>
         </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-xs font-bold uppercase text-emerald-700">Đang tập</p>
-          <p id="statActive" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">0</p>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-emerald-600 uppercase font-semibold">Đang tập</div>
+          <div id="statActive" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
         </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-xs font-bold uppercase text-amber-700">Bảo lưu</p>
-          <p id="statPaused" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-1">0</p>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-amber-600 uppercase font-semibold">Bảo lưu</div>
+          <div id="statPaused" class="text-2xl font-bold text-amber-700 mt-1">0</div>
         </div>
-        <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-          <p class="text-xs font-bold uppercase text-slate-600">Đã nghỉ</p>
-          <p id="statInactive" class="text-2xl sm:text-3xl font-extrabold text-slate-700 mt-1">0</p>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500 uppercase font-semibold">Đã nghỉ</div>
+          <div id="statInactive" class="text-2xl font-bold text-slate-600 mt-1">0</div>
         </div>
       </div>
 
-      <!-- Bộ lọc & Nút thao tác Excel / Thêm mới -->
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1">
-            <input
-              id="filterSearch"
-              type="text"
-              placeholder="Tìm theo Mã HV, tên hoặc SĐT"
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-            <select
-              id="filterBelt"
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="ALL">Tất cả cấp đai</option>
-            </select>
-            <select
-              id="filterStatus"
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
-              <option value="ALL">Tất cả trạng thái</option>
-              <option value="Đang tập" selected>Đang tập</option>
-              <option value="Bảo lưu">Bảo lưu</option>
-              <option value="Nghỉ">Nghỉ</option>
-            </select>
-          </div>
+      <div id="assistantStudentRuleBanner" class="hidden mb-4 bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-xl text-xs"></div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <input id="importExcelInput" type="file" accept=".xlsx,.xls" class="hidden" />
-            <button
-              id="importExcelBtn"
-              type="button"
-              class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg transition whitespace-nowrap"
-            >
-              ↑ Nhập Excel
-            </button>
-            <button
-              id="exportExcelBtn"
-              type="button"
-              class="bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg transition whitespace-nowrap"
-            >
-              ↓ Xuất Excel
-            </button>
-            <button
-              id="exportTemplateBtn"
-              type="button"
-              class="bg-amber-500 hover:bg-amber-600 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg transition whitespace-nowrap"
-            >
-              ↓ Xuất file mẫu
-            </button>
-            <button
-              id="openAddModalBtn"
-              type="button"
-              class="bg-red-600 hover:bg-red-700 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg transition whitespace-nowrap"
-            >
-              + Thêm võ sinh mới
-            </button>
-          </div>
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm mb-6 flex flex-col xl:flex-row justify-between gap-3">
+        <div class="flex flex-col sm:flex-row gap-3 flex-grow">
+          <input
+            type="text"
+            id="filterSearch"
+            placeholder="Tìm theo Mã HV, tên hoặc SĐT..."
+            class="px-3 py-2 border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-600 sm:w-64"
+          >
+          <select id="filterStatus" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="Đang tập" selected>Đang tập</option>
+            <option value="Bảo lưu">Bảo lưu</option>
+            <option value="Nghỉ">Nghỉ</option>
+          </select>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="file" id="importExcelInput" accept=".xlsx,.xls" class="hidden">
+          <button id="importExcelBtn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-3.5 py-2 rounded-lg text-sm transition shadow-sm">
+            ↑ Nhập Excel
+          </button>
+          <button id="exportExcelBtn" type="button" class="bg-blue-700 hover:bg-blue-800 text-white font-semibold px-3.5 py-2 rounded-lg text-sm transition shadow-sm">
+            ↓ Xuất Excel
+          </button>
+          <button id="exportTemplateBtn" type="button" class="bg-amber-500 hover:bg-amber-600 text-white font-semibold px-3.5 py-2 rounded-lg text-sm transition shadow-sm">
+            ↓ Xuất file mẫu
+          </button>
+          <button id="openAddModalBtn" type="button" class="bg-red-600 hover:bg-red-700 text-white font-semibold px-4 py-2 rounded-lg text-sm transition shadow-sm">
+            + Thêm võ sinh mới
+          </button>
         </div>
       </div>
 
-      <!-- Bảng danh sách võ sinh -->
-      <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
-              <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase text-slate-600">
+              <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
                 <th class="py-3 px-4">Mã HV</th>
                 <th class="py-3 px-4">Họ và tên</th>
                 <th class="py-3 px-4">Ngày sinh / Giới tính</th>
@@ -203,271 +132,317 @@
               </tr>
             </thead>
             <tbody id="studentsTableBody" class="divide-y divide-slate-100 text-sm">
-              <tr>
-                <td colspan="8" class="py-8 text-center text-slate-400">Đang tải danh sách võ sinh...</td>
-              </tr>
+              <tr><td colspan="8" class="py-6 text-center text-slate-400">Đang tải danh sách võ sinh...</td></tr>
             </tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- TAB 2: ĐIỂM DANH BUỔI TẬP -->
-    <section id="tab-attendance" class="hidden bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div>
-          <h2 class="text-lg font-bold text-slate-900">Điểm Danh Buổi Tập</h2>
-          <p class="text-xs text-slate-500">Ghi nhận chuyên cần theo ngày tập và cấp đai</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2.5">
-          <input id="attDateInput" type="date" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-          <select id="attBeltFilter" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white">
-            <option value="ALL">Tất cả cấp đai</option>
-          </select>
-          <input id="attSearchInput" type="text" placeholder="Tìm tên hoặc Mã HV..." class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-        </div>
-      </div>
+    <!-- ========================================== -->
+    <!-- MODULE 2: ĐIỂM DANH BUỔI TẬP               -->
+    <!-- ========================================== -->
+    <section id="tab-attendance" class="hidden space-y-6">
+      <div id="assistantAttendanceRuleBanner" class="hidden bg-amber-50 border border-amber-300 text-amber-900 px-4 py-3 rounded-xl text-xs"></div>
 
-      <div id="attendanceSummaryBar" class="text-xs sm:text-sm text-slate-600 flex flex-wrap gap-4"></div>
-
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase text-slate-600">
-              <th class="py-3 px-4">Mã HV</th>
-              <th class="py-3 px-4">Họ và tên</th>
-              <th class="py-3 px-4">Cấp đai</th>
-              <th class="py-3 px-4">Trạng thái điểm danh</th>
-              <th class="py-3 px-4">Thời gian ghi nhận</th>
-            </tr>
-          </thead>
-          <tbody id="attendanceTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- TAB 3: QUẢN LÝ HỌC PHÍ -->
-    <section id="tab-tuition" class="hidden admin-only bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div>
-          <h2 class="text-lg font-bold text-slate-900">Quản Lý Học Phí</h2>
-          <p class="text-xs text-slate-500">Theo dõi và cập nhật tình trạng đóng học phí theo tháng</p>
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Chọn ngày tập</label>
+            <input type="date" id="attendanceDate" class="px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium">
+          </div>
+          <div class="pt-5 flex flex-wrap gap-2">
+            <button id="checkAllPresentBtn" type="button" class="px-3 py-2 bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 rounded-lg text-xs font-semibold">
+              ✓ Tích tất cả Có mặt
+            </button>
+            <button id="clearAllPresentBtn" type="button" class="px-3 py-2 bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200 rounded-lg text-xs font-semibold">
+              ✕ Bỏ tích tất cả (Vắng)
+            </button>
+            <button id="markRainBtn" type="button" data-off-reason="rain" class="off-reason-btn px-3 py-2 bg-amber-50 text-amber-700 border border-amber-300 hover:bg-amber-100 rounded-lg text-xs font-semibold">
+              Mưa
+            </button>
+            <button id="markHolidayBtn" type="button" data-off-reason="holiday" class="off-reason-btn px-3 py-2 bg-amber-50 text-amber-700 border border-amber-300 hover:bg-amber-100 rounded-lg text-xs font-semibold">
+              Lễ
+            </button>
+            <button id="markClubOffBtn" type="button" data-off-reason="club_off" class="off-reason-btn px-3 py-2 bg-amber-50 text-amber-700 border border-amber-300 hover:bg-amber-100 rounded-lg text-xs font-semibold">
+              CLB nghỉ
+            </button>
+          </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2.5">
-          <input id="tuitionMonthInput" type="month" class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-          <input id="tuitionSearchInput" type="text" placeholder="Tìm tên hoặc Mã HV..." class="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
-        </div>
-      </div>
 
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase text-slate-600">
-              <th class="py-3 px-4">Mã HV</th>
-              <th class="py-3 px-4">Họ và tên</th>
-              <th class="py-3 px-4">Cấp đai</th>
-              <th class="py-3 px-4">Trạng thái học phí</th>
-              <th class="py-3 px-4">Cập nhật lúc</th>
-              <th class="py-3 px-4 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody id="tuitionTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
-        </table>
-      </div>
-    </section>
-
-    <!-- TAB 4: THI THĂNG CẤP ĐAI -->
-    <section id="tab-exams" class="hidden admin-only bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div>
-          <h2 class="text-lg font-bold text-slate-900">Thi Thăng Cấp Đai</h2>
-          <p class="text-xs text-slate-500">Quản lý kỳ thi, danh sách thí sinh và cập nhật kết quả nâng đai</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-2">
-          <select id="examSessionSelect" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white"></select>
-          <button id="openCreateExamBtn" type="button" class="bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg">
-            + Tạo kỳ thi
+        <div class="flex items-center justify-between lg:justify-end gap-4 border-t lg:border-t-0 pt-3 lg:pt-0">
+          <div class="text-sm">
+            Có mặt: <strong id="attPresentCount" class="text-emerald-600 text-base">0</strong> •
+            Vắng: <strong id="attAbsentCount" class="text-red-600 text-base">0</strong>
+          </div>
+          <button id="saveAttendanceBtn" class="bg-blue-900 hover:bg-blue-800 text-white font-semibold px-5 py-2.5 rounded-xl text-sm shadow-sm transition">
+            Lưu điểm danh
           </button>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div id="examCandidateCount" class="text-sm font-semibold text-blue-900">Số lượng thí sinh: 0</div>
-        <div class="flex flex-wrap items-center gap-2">
-          <select id="examStudentSelect" class="border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white min-w-[220px]"></select>
-          <button id="addExamCandidateBtn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-semibold px-3.5 py-2 rounded-lg">
-            + Thêm thí sinh
-          </button>
-        </div>
+      <div id="attendanceLockNotice" class="hidden bg-slate-100 border border-slate-300 text-slate-700 px-4 py-3 rounded-xl text-sm font-medium"></div>
+
+      <div id="clubOffBanner" class="hidden bg-amber-50 border border-amber-300 text-amber-800 px-4 py-3 rounded-xl text-sm flex items-center justify-between">
+        <span>Ngày này đang được đánh dấu lý do nghỉ cho toàn bộ võ sinh: <strong id="clubOffReasonText"></strong>.</span>
+        <button id="cancelClubOffBtn" class="text-xs underline font-semibold text-amber-900">Hủy trạng thái nghỉ</button>
       </div>
 
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase text-slate-600">
-              <th class="py-3 px-4">Mã HV</th>
-              <th class="py-3 px-4">Họ và tên</th>
-              <th class="py-3 px-4">Đai hiện tại</th>
-              <th class="py-3 px-4">Đai dự thi</th>
-              <th class="py-3 px-4">Kết quả</th>
-              <th class="py-3 px-4 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody id="examCandidatesTableBody" class="divide-y divide-slate-100 text-sm"></tbody>
-        </table>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/70">
+          <span class="text-xs font-bold uppercase text-slate-500">Danh sách võ sinh đang tập</span>
+          <input type="text" id="attSearchInput" placeholder="Lọc nhanh tên / Mã HV..." class="px-3 py-1.5 border border-slate-300 rounded-lg text-xs w-48">
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+                <th class="py-3 px-4 w-24 text-center">Có mặt</th>
+                <th class="py-3 px-4 w-24 text-center">Vắng</th>
+                <th class="py-3 px-4">Mã HV</th>
+                <th class="py-3 px-4">Họ và tên</th>
+                <th class="py-3 px-4">Cấp đai</th>
+                <th class="py-3 px-4">Trạng thái buổi tập</th>
+              </tr>
+            </thead>
+            <tbody id="attendanceTableBody" class="divide-y divide-slate-100 text-sm">
+              <tr><td colspan="6" class="py-6 text-center text-slate-400">Đang tải danh sách điểm danh...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
 
-    <!-- TAB 5: TÀI KHOẢN CẤP DƯỚI -->
-    <section id="tab-staff" class="hidden admin-only bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-6 space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div>
-          <h2 class="text-lg font-bold text-slate-900">Quản Lý Tài Khoản Cấp Dưới</h2>
-          <p class="text-xs text-slate-500">Phân quyền chức vụ và trạng thái hoạt động của HLV / nhân sự</p>
+    <!-- ========================================== -->
+    <!-- MODULE 3: QUẢN LÝ HỌC PHÍ                  -->
+    <!-- ========================================== -->
+    <section id="tab-tuition" class="hidden space-y-6">
+      <div id="assistantTuitionRuleBanner" class="hidden bg-blue-50 border border-blue-200 text-blue-800 px-4 py-3 rounded-xl text-xs"></div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-slate-500 uppercase font-semibold">Tổng võ sinh đang tập</div>
+          <div id="tuiTotalCount" class="text-2xl font-bold text-slate-900 mt-1">0</div>
         </div>
-        <button id="openCreateStaffModalBtn" type="button" class="bg-blue-700 hover:bg-blue-800 text-white text-xs sm:text-sm font-semibold px-4 py-2 rounded-lg">
-          + Thêm tài khoản
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-emerald-600 uppercase font-semibold">Số lượng Đã đóng</div>
+          <div id="tuiPaidCount" class="text-2xl font-bold text-emerald-700 mt-1">0</div>
+        </div>
+        <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
+          <div class="text-xs text-red-600 uppercase font-semibold">Số lượng Chưa đóng</div>
+          <div id="tuiUnpaidCount" class="text-2xl font-bold text-red-600 mt-1">0</div>
+        </div>
+      </div>
+
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Chọn Tháng/Năm</label>
+            <input type="month" id="tuitionMonthInput" class="px-3 py-2 border border-slate-300 rounded-lg text-sm font-medium">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Lọc trạng thái</label>
+            <select id="tuitionFilterStatus" class="px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+              <option value="ALL">Tất cả võ sinh</option>
+              <option value="PAID">Đã đóng học phí</option>
+              <option value="UNPAID">Chưa đóng học phí</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold uppercase text-slate-500 mb-1">Tìm kiếm</label>
+            <input type="text" id="tuitionSearchInput" placeholder="Tên hoặc Mã HV..." class="px-3 py-2 border border-slate-300 rounded-lg text-sm">
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+                <th class="py-3 px-4">Mã HV</th>
+                <th class="py-3 px-4">Họ và tên</th>
+                <th class="py-3 px-4">Ngày sinh</th>
+                <th class="py-3 px-4">Cấp đai</th>
+                <th class="py-3 px-4">Trạng thái học phí</th>
+                <th class="py-3 px-4">Ngày đóng</th>
+                <th class="py-3 px-4 text-right">Thao tác nhanh</th>
+              </tr>
+            </thead>
+            <tbody id="tuitionTableBody" class="divide-y divide-slate-100 text-sm">
+              <tr><td colspan="7" class="py-6 text-center text-slate-400">Đang tải dữ liệu học phí...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- MODULE 4: QUẢN LÝ THI THĂNG CẤP ĐAI        -->
+    <!-- ========================================== -->
+    <section id="tab-exams" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm space-y-4">
+          <div class="flex justify-between items-center border-b border-slate-100 pb-3">
+            <h3 class="font-bold text-slate-900">Danh sách Kỳ thi</h3>
+            <button id="openNewExamModalBtn" type="button" class="bg-red-600 hover:bg-red-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
+              + Tạo kỳ thi
+            </button>
+          </div>
+          <div id="examsListContainer" class="space-y-2 max-h-[500px] overflow-y-auto">
+            <p class="text-sm text-slate-400 text-center py-4">Đang tải danh sách kỳ thi...</p>
+          </div>
+        </div>
+
+        <div class="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
+          <div id="noExamSelected" class="py-16 text-center text-slate-400 text-sm">
+            ← Chọn một kỳ thi ở cột bên trái (hoặc bấm <strong>"+ Tạo kỳ thi"</strong>) để lập danh sách và nhập kết quả thi.
+          </div>
+
+          <div id="examDetailContainer" class="hidden space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <div>
+                <h3 id="selectedExamTitle" class="text-lg font-bold text-blue-900">Tên kỳ thi</h3>
+                <p id="selectedExamDate" class="text-xs text-slate-500">Ngày thi: --/--/----</p>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <input type="file" id="importExamExcelInput" accept=".xlsx,.xls" class="hidden">
+                <button id="importExamExcelBtn" type="button" class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-3 py-2 rounded-lg">
+                  ↑ Nhập Excel
+                </button>
+                <button id="exportExamTemplateBtn" type="button" class="bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3 py-2 rounded-lg">
+                  ↓ Xuất file mẫu
+                </button>
+                <button id="openAddCandidateBtn" type="button" class="bg-blue-700 hover:bg-blue-800 text-white text-xs font-semibold px-3 py-2 rounded-lg">
+                  + Thêm thí sinh
+                </button>
+                <button id="deleteExamBtn" type="button" class="bg-slate-100 hover:bg-red-100 text-red-600 text-xs font-semibold px-3 py-2 rounded-lg">
+                  Xóa kỳ thi
+                </button>
+              </div>
+            </div>
+
+            <div class="bg-blue-50 border border-blue-200 text-blue-800 px-3.5 py-2.5 rounded-lg text-xs">
+              <strong>Tự động nâng đai:</strong> Khi kết quả là <strong>"Đạt"</strong> (chọn trực tiếp hoặc tải file Excel kết quả lên), hệ thống sẽ tự động cập nhật <em>Cấp đai hiện tại</em> của võ sinh trong Hồ sơ gốc thành <em>Cấp đai dự thi</em>.
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left border-collapse">
+                <thead>
+                  <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+                    <th class="py-2.5 px-3">Mã HV / Võ sinh</th>
+                    <th class="py-2.5 px-3">Cấp đai hiện tại</th>
+                    <th class="py-2.5 px-3">Cấp đai dự thi</th>
+                    <th class="py-2.5 px-3 w-40">Kết quả</th>
+                    <th class="py-2.5 px-3 text-right">Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="examCandidatesBody" class="divide-y divide-slate-100 text-sm"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================== -->
+    <!-- MODULE 5: TÀI KHOẢN CẤP DƯỚI               -->
+    <!-- ========================================== -->
+    <section id="tab-staff" class="hidden space-y-6">
+      <div class="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        <div>
+          <h2 class="text-lg font-bold text-slate-900">Quản lý Tài khoản</h2>
+          <p class="text-xs text-slate-500 mt-0.5">
+            Tạo tài khoản riêng không cần email, chỉnh sửa thông tin, xem mật khẩu hiện tại và reset mật khẩu về mặc định.
+          </p>
+        </div>
+        <button id="openCreateStaffModalBtn" class="bg-red-600 hover:bg-red-700 text-white font-semibold px-4 py-2 rounded-lg text-sm shadow-sm transition">
+          + Tạo tài khoản
         </button>
       </div>
 
-      <div class="overflow-x-auto">
-        <table class="w-full text-left border-collapse">
-          <thead>
-            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-bold uppercase text-slate-600">
-              <th class="py-3 px-4">Họ và tên</th>
-              <th class="py-3 px-4">Email</th>
-              <th class="py-3 px-4">Chức vụ</th>
-              <th class="py-3 px-4">Trạng thái</th>
-              <th class="py-3 px-4 text-right">Thao tác</th>
-            </tr>
-          </thead>
-          <tbody id="staffTableBody" class="divide-y divide-slate-100 text-sm">
-            <tr>
-              <td colspan="5" class="py-6 text-center text-slate-400">Đang tải danh sách tài khoản...</td>
-            </tr>
-          </tbody>
-        </table>
+      <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
+                <th class="py-3 px-4">Họ và tên</th>
+                <th class="py-3 px-4">Chức vụ</th>
+                <th class="py-3 px-4">Tên tài khoản riêng</th>
+                <th class="py-3 px-4">Mật khẩu hiện tại (Admin xem)</th>
+                <th class="py-3 px-4">Trạng thái mật khẩu</th>
+                <th class="py-3 px-4 text-right">Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="staffAccountsTableBody" class="divide-y divide-slate-100 text-sm">
+              <tr><td colspan="6" class="py-6 text-center text-slate-400">Đang tải danh sách tài khoản...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
+
   </main>
 
-  <!-- MODAL THÊM / CẬP NHẬT VÕ SINH -->
-  <div id="studentModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] overflow-y-auto">
-      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
+  <!-- MODAL 1: THÊM / SỬA VÕ SINH -->
+  <div id="studentModal" class="hidden fixed inset-0 bg-slate-900/50 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
         <h3 id="modalTitle" class="text-lg font-bold text-slate-900">Thêm Võ Sinh Mới</h3>
-        <button id="closeModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none">&times;</button>
+        <button id="closeModalBtn" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
       </div>
 
-      <form id="studentForm" class="p-6 space-y-4">
-        <input id="studentId" type="hidden" />
+      <form id="studentForm" class="space-y-4">
+        <input type="hidden" id="studentId">
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label for="studentCode" class="block text-xs font-bold uppercase text-slate-600 mb-1">Mã HV</label>
-            <input
-              id="studentCode"
-              name="student_code"
-              type="text"
-              autocomplete="off"
-              placeholder="Ví dụ: V26-001"
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Mã HV (tùy chọn)</label>
+            <input type="text" id="studentCode" placeholder="PD001" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm uppercase">
           </div>
-
-          <div>
-            <label for="fullName" class="block text-xs font-bold uppercase text-slate-600 mb-1">Họ và tên *</label>
-            <input
-              id="fullName"
-              name="full_name"
-              type="text"
-              required
-              placeholder="Nguyễn Văn An"
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+          <div class="sm:col-span-2">
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Họ và tên võ sinh *</label>
+            <input type="text" id="fullName" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-2 gap-3">
           <div>
-            <label for="dob" class="block text-xs font-bold uppercase text-slate-600 mb-1">Ngày sinh *</label>
-            <input
-              id="dob"
-              name="dob"
-              type="date"
-              required
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Ngày sinh *</label>
+            <input type="date" id="dob" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
           </div>
-
           <div>
-            <label for="gender" class="block text-xs font-bold uppercase text-slate-600 mb-1">Giới tính *</label>
-            <select
-              id="gender"
-              name="gender"
-              required
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Giới tính *</label>
+            <select id="gender" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
               <option value="Nam">Nam</option>
               <option value="Nữ">Nữ</option>
             </select>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label for="studentPhone" class="block text-xs font-bold uppercase text-slate-600 mb-1">SĐT Học viên</label>
-            <input
-              id="studentPhone"
-              name="student_phone"
-              type="tel"
-              placeholder="0901234567"
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">SĐT Học viên (tùy chọn)</label>
+            <input type="tel" id="studentPhone" placeholder="Không bắt buộc" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
           </div>
-
           <div>
-            <label for="parentPhone" class="block text-xs font-bold uppercase text-slate-600 mb-1">SĐT Phụ huynh</label>
-            <input
-              id="parentPhone"
-              name="parent_phone"
-              type="tel"
-              placeholder="0912345678"
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">SĐT Phụ huynh (tùy chọn)</label>
+            <input type="tel" id="parentPhone" placeholder="Không bắt buộc" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
           </div>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <label for="joinDate" class="block text-xs font-bold uppercase text-slate-600 mb-1">Ngày nhập học *</label>
-            <input
-              id="joinDate"
-              name="join_date"
-              type="date"
-              required
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Ngày nhập học *</label>
+            <input type="date" id="joinDate" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
           </div>
-
           <div>
-            <label for="currentBelt" class="block text-xs font-bold uppercase text-slate-600 mb-1">Cấp đai hiện tại *</label>
-            <select
-              id="currentBelt"
-              name="current_belt"
-              required
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            ></select>
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Cấp đai hiện tại *</label>
+            <select id="currentBelt" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"></select>
           </div>
-
           <div>
-            <label for="status" class="block text-xs font-bold uppercase text-slate-600 mb-1">Trạng thái *</label>
-            <select
-              id="status"
-              name="status"
-              required
-              class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-            >
+            <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Trạng thái *</label>
+            <select id="status" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
               <option value="Đang tập">Đang tập</option>
               <option value="Bảo lưu">Bảo lưu</option>
               <option value="Nghỉ">Nghỉ</option>
@@ -475,19 +450,11 @@
           </div>
         </div>
 
-        <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
-          <button
-            id="cancelModalBtn"
-            type="button"
-            class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold"
-          >
+        <div class="pt-4 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" id="cancelModalBtn" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50">
             Hủy
           </button>
-          <button
-            id="saveStudentBtn"
-            type="submit"
-            class="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold"
-          >
+          <button type="submit" id="saveStudentBtn" class="px-5 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-sm font-semibold">
             Lưu hồ sơ
           </button>
         </div>
@@ -495,140 +462,167 @@
     </div>
   </div>
 
-  <!-- MODAL TẠO TÀI KHOẢN CẤP DƯỚI -->
-  <div id="createStaffModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
-      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-        <h3 class="text-lg font-bold text-slate-900">Thêm Tài Khoản Cấp Dưới</h3>
-        <button id="closeCreateStaffModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none">&times;</button>
+  <!-- MODAL 2: TẠO KỲ THI MỚI -->
+  <div id="newExamModal" class="hidden fixed inset-0 bg-slate-900/50 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Tạo Kỳ Thi Thăng Cấp Đai</h3>
+        <button id="closeNewExamModalBtn" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
       </div>
-
-      <form id="createStaffForm" class="p-6 space-y-4">
+      <form id="newExamForm" class="space-y-4">
         <div>
-          <label for="createStaffName" class="block text-xs font-bold uppercase text-slate-600 mb-1">Họ và tên *</label>
-          <input
-            id="createStaffName"
-            name="full_name"
-            type="text"
-            required
-            placeholder="Nhập họ và tên"
-            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Tên kỳ thi *</label>
+          <input type="text" id="examNameInput" required placeholder="Kỳ thi thăng cấp đai Quý IV/2026" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
         </div>
-
         <div>
-          <label for="createStaffEmail" class="block text-xs font-bold uppercase text-slate-600 mb-1">Email đăng nhập *</label>
-          <input
-            id="createStaffEmail"
-            name="email"
-            type="email"
-            required
-            placeholder="ten@example.com"
-            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Ngày tổ chức thi *</label>
+          <input type="date" id="examDateInput" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
         </div>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" id="cancelNewExamBtn" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700">Hủy</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-sm font-semibold">Tạo kỳ thi</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
+  <!-- MODAL 3: THÊM THÍ SINH VÀO KỲ THI -->
+  <div id="addCandidateModal" class="hidden fixed inset-0 bg-slate-900/50 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Thêm Võ Sinh Dự Thi</h3>
+        <button id="closeCandidateModalBtn" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+      </div>
+      <form id="addCandidateForm" class="space-y-4">
         <div>
-          <label for="createStaffPosition" class="block text-xs font-bold uppercase text-slate-600 mb-1">Chức vụ</label>
-          <select
-            id="createStaffPosition"
-            name="position"
-            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="HLV Phó">HLV Phó</option>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Chọn võ sinh đang tập *</label>
+          <select id="candidateStudentSelect" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Cấp đai hiện tại (Hệ thống tự tính cấp đai dự thi) *</label>
+          <select id="candidateCurrentBelt" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"></select>
+          <p id="candidateTargetBeltPreview" class="text-xs text-blue-800 font-semibold mt-1.5"></p>
+        </div>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" id="cancelCandidateBtn" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700">Hủy</button>
+          <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold">Thêm vào danh sách thi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: TẠO TÀI KHOẢN -->
+  <div id="createStaffModal" class="hidden fixed inset-0 bg-slate-900/50 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Tạo Tài Khoản</h3>
+        <button id="closeCreateStaffModalBtn" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+      </div>
+      <form id="createStaffForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Họ và tên *</label>
+          <input type="text" id="staffFullName" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Chức vụ *</label>
+          <select id="staffPosition" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
             <option value="HLV Trưởng">HLV Trưởng</option>
+            <option value="HLV Phó">HLV Phó</option>
+            <option value="Phụ tá">Phụ tá</option>
           </select>
         </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Tên tài khoản riêng (không cần email) *</label>
+          <input type="text" id="staffUsername" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm lowercase font-mono">
+          <p class="text-[11px] text-slate-400 mt-1">Chỉ dùng chữ cái không dấu, số, dấu gạch dưới hoặc chấm.</p>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Mật khẩu mặc định (ít nhất 6 ký tự) *</label>
+          <input type="text" id="staffDefaultPassword" required minlength="6" value="PhuDuc@123" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono">
+        </div>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" id="cancelCreateStaffBtn" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700">Hủy</button>
+          <button type="submit" id="saveStaffBtn" class="px-5 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-sm font-semibold">Tạo tài khoản</button>
+        </div>
+      </form>
+    </div>
+  </div>
 
-        <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
-          <button
-            id="cancelCreateStaffModalBtn"
-            type="button"
-            class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold"
-          >
-            Hủy
+  <!-- MODAL 4B: CHỈNH SỬA TÀI KHOẢN -->
+  <div id="editStaffModal" class="hidden fixed inset-0 bg-slate-900/50 z-40 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl">
+      <div class="flex justify-between items-center border-b border-slate-100 pb-3 mb-4">
+        <h3 class="text-lg font-bold text-slate-900">Chỉnh Sửa Tài Khoản</h3>
+        <button id="closeEditStaffModalBtn" class="text-slate-400 hover:text-slate-600 text-xl font-bold">&times;</button>
+      </div>
+      <form id="editStaffForm" class="space-y-4">
+        <input type="hidden" id="editStaffId">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Họ và tên *</label>
+          <input type="text" id="editStaffFullName" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Chức vụ *</label>
+          <select id="editStaffPosition" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
+            <option value="HLV Trưởng">HLV Trưởng</option>
+            <option value="HLV Phó">HLV Phó</option>
+            <option value="Phụ tá">Phụ tá</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Tên tài khoản riêng *</label>
+          <input type="text" id="editStaffUsername" required class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm lowercase font-mono">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Mật khẩu (ít nhất 6 ký tự) *</label>
+          <input type="text" id="editStaffPassword" required minlength="6" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-mono">
+        </div>
+        <div class="flex items-center gap-2 pt-1">
+          <input type="checkbox" id="editStaffMustChange" class="w-4 h-4 accent-amber-600 rounded">
+          <label for="editStaffMustChange" class="text-xs font-medium text-slate-700">Bắt buộc đổi mật khẩu ở lần đăng nhập kế tiếp</label>
+        </div>
+        <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+          <button type="button" id="cancelEditStaffBtn" class="px-4 py-2 rounded-lg border border-slate-300 text-sm font-medium text-slate-700">Hủy</button>
+          <button type="submit" id="updateStaffBtn" class="px-5 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-sm font-semibold">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 5: BẮT BUỘC ĐỔI MẬT KHẨU -->
+  <div id="forceChangePasswordModal" class="hidden fixed inset-0 bg-slate-950/80 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-amber-300">
+      <div class="border-b border-slate-100 pb-3 mb-4">
+        <span class="inline-block text-xs font-bold bg-amber-100 text-amber-800 px-2.5 py-0.5 rounded-full mb-1">
+          Yêu cầu bảo mật bắt buộc
+        </span>
+        <h3 class="text-lg font-bold text-slate-900">Đổi Mật Khẩu Riêng</h3>
+        <p class="text-xs text-slate-500 mt-1">
+          Bạn đang sử dụng mật khẩu mặc định lần đầu (hoặc sau khi được reset). Vui lòng đặt mật khẩu riêng để tiếp tục sử dụng hệ thống.
+        </p>
+      </div>
+      <form id="forceChangePasswordForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Mật khẩu mới (ít nhất 6 ký tự) *</label>
+          <input type="password" id="newPasswordInput" required minlength="6" placeholder="Nhập mật khẩu mới" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Nhập lại mật khẩu mới *</label>
+          <input type="password" id="confirmPasswordInput" required minlength="6" placeholder="Nhập lại mật khẩu mới" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+        <p id="changePassError" class="hidden text-xs text-red-600 font-medium"></p>
+        <div class="pt-3 border-t border-slate-100 flex justify-between items-center gap-2">
+          <button type="button" id="forceLogoutBtn" class="px-3.5 py-2 rounded-lg border border-slate-300 text-xs font-medium text-slate-600 hover:bg-slate-50">
+            Đăng xuất
           </button>
-          <button
-            type="submit"
-            class="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold"
-          >
-            Tạo tài khoản
+          <button type="submit" id="submitNewPasswordBtn" class="px-5 py-2 rounded-lg bg-blue-900 hover:bg-blue-800 text-white text-sm font-semibold">
+            Lưu mật khẩu mới
           </button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL SỬA TÀI KHOẢN CẤP DƯỚI -->
-  <div id="editStaffModal" class="hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
-      <div class="flex items-center justify-between px-6 py-4 border-b border-slate-100">
-        <h3 class="text-lg font-bold text-slate-900">Cập Nhật Tài Khoản</h3>
-        <button id="closeEditStaffModalBtn" type="button" class="text-slate-400 hover:text-slate-700 text-xl font-bold leading-none">&times;</button>
-      </div>
-
-      <form id="editStaffForm" class="p-6 space-y-4">
-        <input id="editStaffId" type="hidden" />
-
-        <div>
-          <label for="editStaffName" class="block text-xs font-bold uppercase text-slate-600 mb-1">Họ và tên *</label>
-          <input
-            id="editStaffName"
-            name="full_name"
-            type="text"
-            required
-            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-        </div>
-
-        <div>
-          <label for="editStaffPosition" class="block text-xs font-bold uppercase text-slate-600 mb-1">Chức vụ</label>
-          <select
-            id="editStaffPosition"
-            name="position"
-            class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          >
-            <option value="HLV Phó">HLV Phó</option>
-            <option value="HLV Trưởng">HLV Trưởng</option>
-          </select>
-        </div>
-
-        <div class="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100">
-          <button
-            id="cancelEditStaffModalBtn"
-            type="button"
-            class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50 text-sm font-semibold"
-          >
-            Hủy
-          </button>
-          <button
-            type="submit"
-            class="px-5 py-2 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold"
-          >
-            Lưu thay đổi
-          </button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- MODAL BẮT BUỘC ĐỔI MẬT KHẨU -->
-  <div id="forceChangePasswordModal" class="hidden fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-4">
-    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6 space-y-4">
-      <h3 class="text-lg font-bold text-slate-900">Yêu Cầu Đổi Mật Khẩu</h3>
-      <p class="text-sm text-slate-600">Vui lòng đổi mật khẩu tài khoản trước khi tiếp tục sử dụng hệ thống.</p>
-      <div class="flex justify-end">
-        <button
-          type="button"
-          onclick="document.getElementById('forceChangePasswordModal').classList.add('hidden')"
-          class="px-4 py-2 rounded-lg bg-blue-700 text-white text-sm font-semibold"
-        >
-          Đã hiểu
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="./js/students.js"></script>
+  <script type="module" src="js/students.js"></script>
 </body>
 </html>

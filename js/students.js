@@ -1,9 +1,10 @@
+// js/students.js
 import { supabase, BELT_LEVELS, formatDateVN, sortByBeltLevel } from './config.js';
 import { checkAuthAndRole, logoutUser } from './auth.js';
 import { initAttendanceModule, refreshAttendanceStudents } from './attendance.js';
 import { initTuitionModule, refreshTuitionStudents } from './tuition.js';
 import { initExamsModule, refreshExamsStudents } from './exams.js';
-import { initStaffManagementModule, checkAndEnforcePasswordChange, resolveCurrentUserIdentity } from './staff.js';
+import { initStaffManagementModule, checkAndEnforcePasswordChange, resolveCurrentUserPosition } from './staff.js';
 
 const TWO_MINUTES_MS = 2 * 60 * 1000;
 const STATUS_OPTIONS = ['Đang tập', 'Bảo lưu', 'Nghỉ'];
@@ -23,9 +24,7 @@ const EXCEL_HEADERS = [
 
 let currentUserRole = null;
 let currentUserPosition = '';
-let currentUserFullName = '';
 let hasFullAdminAccess = false;
-let isDeputyCoach = false;
 let allStudents = [];
 
 function formatPersonName(rawName) {
@@ -264,7 +263,7 @@ async function exportCurrentStudentsExcel() {
   try {
     const { wb, ws } = await buildWorkbookBase('Danh_Sach_Vo_Sinh');
 
-    sortByBeltLevel(allStudents, s => s.current_belt, s => s.full_name, s => s.gender).forEach(s => {
+    sortByBeltLevel(allStudents, s => s.current_belt).forEach(s => {
       ws.addRow({
         code: s.student_code || '',
         name: s.full_name || '',
@@ -416,22 +415,6 @@ async function handleImportExcelFile(file) {
   }
 }
 
-function populateBeltFilterOptions() {
-  const beltOptionsHtml =
-    '<option value="ALL">Tất cả cấp đai</option>' +
-    BELT_LEVELS.map(b => `<option value="${b}">${b}</option>`).join('');
-
-  const studentBeltFilter = document.getElementById('filterBelt');
-  if (studentBeltFilter) {
-    studentBeltFilter.innerHTML = beltOptionsHtml;
-  }
-
-  const attBeltFilter = document.getElementById('attBeltFilter');
-  if (attBeltFilter) {
-    attBeltFilter.innerHTML = beltOptionsHtml;
-  }
-}
-
 async function initAdminPage() {
   const authInfo = await checkAuthAndRole();
   if (!authInfo) return;
@@ -441,31 +424,18 @@ async function initAdminPage() {
   const mustChange = await checkAndEnforcePasswordChange(authInfo.user, currentUserRole);
   if (mustChange) return;
 
-  const identity = await resolveCurrentUserIdentity(authInfo.user, currentUserRole);
-  currentUserPosition = identity.position;
-  currentUserFullName = identity.fullName;
-
+  currentUserPosition = await resolveCurrentUserPosition(authInfo.user, currentUserRole);
   hasFullAdminAccess = currentUserRole === 'admin' || currentUserPosition === 'HLV Trưởng';
-  isDeputyCoach = currentUserPosition === 'HLV Phó';
 
   const roleBadge = document.getElementById('roleBadge');
-  if (roleBadge) {
-    roleBadge.textContent = `${currentUserPosition} • ${currentUserFullName}`;
-  }
+  roleBadge.textContent = currentUserPosition;
 
   if (!hasFullAdminAccess) {
-    document.querySelectorAll('.admin-only').forEach(el => {
-      if (isDeputyCoach && el.getAttribute('data-tab') === 'exams') {
-        el.classList.remove('hidden');
-      } else {
-        el.classList.add('hidden');
-      }
-    });
+    document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
   }
 
   const beltSelect = document.getElementById('currentBelt');
   beltSelect.innerHTML = BELT_LEVELS.map(belt => `<option value="${belt}">${belt}</option>`).join('');
-  populateBeltFilterOptions();
 
   setupTabs();
   setupModalEvents();
@@ -475,21 +445,10 @@ async function initAdminPage() {
   await initAttendanceModule(allStudents, hasFullAdminAccess);
   await initTuitionModule(allStudents, hasFullAdminAccess);
 
-  if (hasFullAdminAccess || isDeputyCoach) {
-    await initExamsModule(
-      allStudents,
-      async () => {
-        await loadStudents();
-      },
-      {
-        isAdmin: hasFullAdminAccess,
-        canAddCandidate: hasFullAdminAccess || isDeputyCoach,
-        canRemoveCandidate: hasFullAdminAccess || isDeputyCoach
-      }
-    );
-  }
-
   if (hasFullAdminAccess) {
+    await initExamsModule(allStudents, async () => {
+      await loadStudents();
+    });
     await initStaffManagementModule();
   }
 
@@ -520,6 +479,20 @@ function setupExcelEvents() {
   });
 }
 
+function generateNextStudentCode() {
+  let maxNum = 0;
+  allStudents.forEach(s => {
+    if (s.student_code) {
+      const match = s.student_code.toUpperCase().match(/^PD(\d+)$/);
+      if (match) {
+        const num = parseInt(match[1], 10);
+        if (num > maxNum) maxNum = num;
+      }
+    }
+  });
+  return `PD${String(maxNum + 1).padStart(3, '0')}`;
+}
+
 function setupTabs() {
   const tabBtns = document.querySelectorAll('.tab-btn');
   tabBtns.forEach(btn => {
@@ -527,12 +500,11 @@ function setupTabs() {
       const targetTab = btn.getAttribute('data-tab');
 
       tabBtns.forEach(b => {
-        b.classList.remove('is-active', 'bg-white', 'text-blue-900', 'font-bold');
+        b.classList.remove('bg-white', 'text-blue-900', 'font-bold');
         b.classList.add('text-blue-200');
       });
-      btn.classList.add('is-active');
+      btn.classList.add('bg-white', 'text-blue-900', 'font-bold');
       btn.classList.remove('text-blue-200');
-      btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
 
       ['students', 'attendance', 'tuition', 'exams', 'staff'].forEach(tabName => {
         const section = document.getElementById(`tab-${tabName}`);
@@ -560,13 +532,13 @@ export async function loadStudents() {
     return;
   }
 
-  allStudents = sortByBeltLevel(data || [], s => s.current_belt, s => s.full_name, s => s.gender);
+  allStudents = sortByBeltLevel(data || [], s => s.current_belt);
   updateStatistics();
   renderStudentsTable();
 
   refreshAttendanceStudents(allStudents);
   refreshTuitionStudents(allStudents);
-  if (hasFullAdminAccess || isDeputyCoach) {
+  if (hasFullAdminAccess) {
     refreshExamsStudents(allStudents);
   }
 }
@@ -581,7 +553,6 @@ function updateStatistics() {
 function renderStudentsTable() {
   const keyword = document.getElementById('filterSearch').value.toLowerCase().trim();
   const statusFilter = document.getElementById('filterStatus').value;
-  const beltFilter = document.getElementById('filterBelt')?.value || 'ALL';
 
   const filtered = allStudents.filter(s => {
     const codeMatch = (s.student_code || '').toLowerCase().includes(keyword);
@@ -590,11 +561,10 @@ function renderStudentsTable() {
     const studentPhoneMatch = (s.student_phone || '').includes(keyword);
     const matchKeyword = codeMatch || nameMatch || parentPhoneMatch || studentPhoneMatch;
     const matchStatus = statusFilter === 'ALL' || s.status === statusFilter;
-    const matchBelt = beltFilter === 'ALL' || s.current_belt === beltFilter;
-    return matchKeyword && matchStatus && matchBelt;
+    return matchKeyword && matchStatus;
   });
 
-  const sortedFiltered = sortByBeltLevel(filtered, s => s.current_belt, s => s.full_name, s => s.gender);
+  const sortedFiltered = sortByBeltLevel(filtered, s => s.current_belt);
 
   const tbody = document.getElementById('studentsTableBody');
   if (sortedFiltered.length === 0) {
@@ -632,13 +602,13 @@ function renderStudentsTable() {
 
     return `
       <tr class="hover:bg-slate-50">
-        <td class="py-3 px-4 font-mono font-bold text-blue-900 whitespace-nowrap leading-snug">${s.student_code || '-'}</td>
-        <td class="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">${s.full_name}</td>
-        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${s.gender || '-'} • ${formatDateVN(s.dob)}</td>
-        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${phonesText}</td>
-        <td class="py-3 px-4 font-medium text-blue-900 whitespace-nowrap">${s.current_belt}</td>
-        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${formatDateVN(s.join_date)}</td>
-        <td class="py-3 px-4 whitespace-nowrap">
+        <td class="py-3 px-4 font-mono font-semibold text-blue-800">${s.student_code || '-'}</td>
+        <td class="py-3 px-4 font-semibold text-slate-900">${s.full_name}</td>
+        <td class="py-3 px-4 text-slate-600">${formatDateVN(s.dob)} (${s.gender})</td>
+        <td class="py-3 px-4 text-slate-600">${phonesText}</td>
+        <td class="py-3 px-4 font-medium text-blue-900">${s.current_belt}</td>
+        <td class="py-3 px-4 text-slate-600">${formatDateVN(s.join_date)}</td>
+        <td class="py-3 px-4">
           <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${statusClass}">${s.status}</span>
         </td>
         ${actionButtons}
@@ -649,20 +619,15 @@ function renderStudentsTable() {
 
 document.getElementById('filterSearch').addEventListener('input', renderStudentsTable);
 document.getElementById('filterStatus').addEventListener('change', renderStudentsTable);
-document.getElementById('filterBelt')?.addEventListener('change', renderStudentsTable);
 
 function setupModalEvents() {
   const modal = document.getElementById('studentModal');
   const form = document.getElementById('studentForm');
-  const codeInput = document.getElementById('studentCode');
 
   document.getElementById('openAddModalBtn').addEventListener('click', () => {
     form.reset();
     document.getElementById('studentId').value = '';
-    if (codeInput) {
-      codeInput.value = '';
-      codeInput.setAttribute('autocomplete', 'off');
-    }
+    document.getElementById('studentCode').value = generateNextStudentCode();
     document.getElementById('modalTitle').textContent = 'Thêm Võ Sinh Mới';
     document.getElementById('joinDate').valueAsDate = new Date();
     modal.classList.remove('hidden');

@@ -1,5 +1,5 @@
 // js/attendance.js
-import { supabase, sortByBeltLevel, formatTimeVN } from './config.js';
+import { supabase, sortByBeltLevel } from './config.js';
 
 const OFF_REASONS = new Set(['rain', 'holiday', 'club_off']);
 const ALLOWED_TRAINING_DAYS = new Set([1, 3, 5]); // 1: Thứ 2, 3: Thứ 4, 5: Thứ 6
@@ -26,30 +26,12 @@ function getTodayVNString() {
   return `${y}-${m}-${d}`;
 }
 
-function isWithinAttendanceTimeWindowVN() {
-  const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Ho_Chi_Minh',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false
-  }).formatToParts(new Date());
-
-  const hour = Number(parts.find(p => p.type === 'hour')?.value ?? -1);
-  const minute = Number(parts.find(p => p.type === 'minute')?.value ?? -1);
-  if (hour < 0 || minute < 0) return false;
-
-  const totalMinutes = hour * 60 + minute;
-  const startMinutes = 18 * 60;       // 18:00
-  const endMinutes = 20 * 60 + 30;   // 20:30
-  return totalMinutes >= startMinutes && totalMinutes <= endMinutes;
-}
-
 function getWeekdayVN(sessionDate) {
   if (!sessionDate) return -1;
   const match = String(sessionDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return -1;
   const utcDate = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
-  return utcDate.getUTCDay();
+  return utcDate.getUTCDay(); // 0: CN, 1: T2, 2: T3, 3: T4, 4: T5, 5: T6, 6: T7
 }
 
 let hasFullAdminAccess = true;
@@ -61,7 +43,6 @@ let activeOffReason = null;
 function canStaffOperateDate(sessionDate) {
   if (hasFullAdminAccess) return Boolean(sessionDate);
   if (!sessionDate) return false;
-  if (!isWithinAttendanceTimeWindowVN()) return false;
   const todayStr = getTodayVNString();
   if (sessionDate !== todayStr) return false;
   const dayOfWeek = getWeekdayVN(sessionDate);
@@ -81,9 +62,7 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
   hasFullAdminAccess = fullAdmin;
   activeStudents = sortByBeltLevel(
     (studentsList || []).filter(s => s.status === 'Đang tập'),
-    s => s.current_belt,
-    s => s.full_name,
-    s => s.gender
+    s => s.current_belt
   );
 
   const saveBtn = document.getElementById('saveAttendanceBtn');
@@ -95,8 +74,7 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
   dateInput.value = getTodayVNString();
 
   dateInput.addEventListener('change', () => loadAttendanceByDate(dateInput.value));
-  document.getElementById('attSearchInput')?.addEventListener('input', renderAttendanceTable);
-  document.getElementById('attBeltFilter')?.addEventListener('change', renderAttendanceTable);
+  document.getElementById('attSearchInput').addEventListener('input', renderAttendanceTable);
 
   document.getElementById('checkAllPresentBtn').addEventListener('click', async () => {
     const sessionDate = document.getElementById('attendanceDate').value;
@@ -104,10 +82,9 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
     const unlockedStudents = activeStudents.filter(s => !isStudentLocked(s.id, sessionDate));
     if (unlockedStudents.length === 0) return;
     activeOffReason = null;
-    const nowIso = new Date().toISOString();
-    unlockedStudents.forEach(s => attendanceMap.set(s.id, { status: 'present', timeIso: nowIso }));
+    unlockedStudents.forEach(s => attendanceMap.set(s.id, 'present'));
     renderAttendanceTable();
-    await saveStudentsAttendance(unlockedStudents.map(s => s.id), nowIso);
+    await saveStudentsAttendance(unlockedStudents.map(s => s.id));
   });
 
   document.getElementById('clearAllPresentBtn').addEventListener('click', async () => {
@@ -116,18 +93,9 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
     const unlockedStudents = activeStudents.filter(s => !isStudentLocked(s.id, sessionDate));
     if (unlockedStudents.length === 0) return;
     activeOffReason = null;
-
-    if (hasFullAdminAccess) {
-      unlockedStudents.forEach(s => attendanceMap.delete(s.id));
-      renderAttendanceTable();
-      await deleteStudentsAttendance(unlockedStudents.map(s => s.id));
-      return;
-    }
-
-    const nowIso = new Date().toISOString();
-    unlockedStudents.forEach(s => attendanceMap.set(s.id, { status: 'absent', timeIso: nowIso }));
+    unlockedStudents.forEach(s => attendanceMap.set(s.id, 'absent'));
     renderAttendanceTable();
-    await saveStudentsAttendance(unlockedStudents.map(s => s.id), nowIso);
+    await saveStudentsAttendance(unlockedStudents.map(s => s.id));
   });
 
   document.querySelectorAll('.off-reason-btn').forEach(btn => {
@@ -139,10 +107,9 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
       const reason = btn.getAttribute('data-off-reason');
       if (!OFF_REASONS.has(reason)) return;
       activeOffReason = reason;
-      const nowIso = new Date().toISOString();
-      unlockedStudents.forEach(s => attendanceMap.set(s.id, { status: reason, timeIso: nowIso }));
+      unlockedStudents.forEach(s => attendanceMap.set(s.id, reason));
       renderAttendanceTable();
-      await saveStudentsAttendance(unlockedStudents.map(s => s.id), nowIso);
+      await saveStudentsAttendance(unlockedStudents.map(s => s.id));
     });
   });
 
@@ -169,9 +136,7 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
 export async function refreshAttendanceStudents(studentsList) {
   activeStudents = sortByBeltLevel(
     (studentsList || []).filter(s => s.status === 'Đang tập'),
-    s => s.current_belt,
-    s => s.full_name,
-    s => s.gender
+    s => s.current_belt
   );
   const dateInput = document.getElementById('attendanceDate');
   if (dateInput && dateInput.value) {
@@ -192,7 +157,7 @@ async function loadAttendanceByDate(sessionDate) {
 
   const { data, error } = await supabase
     .from('attendance')
-    .select('student_id, is_present, status, created_at, updated_at')
+    .select('student_id, is_present, status, created_at')
     .eq('session_date', sessionDate);
 
   if (error) {
@@ -207,8 +172,7 @@ async function loadAttendanceByDate(sessionDate) {
   if (data && data.length > 0) {
     data.forEach(row => {
       const st = row.status || (row.is_present ? 'present' : 'absent');
-      const timeIso = row.updated_at || row.created_at || null;
-      attendanceMap.set(row.student_id, { status: st, timeIso });
+      attendanceMap.set(row.student_id, st);
       if (row.created_at) {
         savedAtMap.set(row.student_id, new Date(row.created_at).getTime());
       }
@@ -257,15 +221,11 @@ function updateOffReasonButtonsStyle(sessionDate) {
   const lockNotice = document.getElementById('attendanceLockNotice');
   if (lockNotice) {
     if (!hasFullAdminAccess && !dateAllowed) {
-      if (!isWithinAttendanceTimeWindowVN()) {
-        lockNotice.textContent = 'Thời gian điểm danh dành cho tài khoản cấp dưới là từ 18:00 đến 20:30 hằng ngày (Thứ 2, Thứ 4, Thứ 6).';
-      } else {
-        const dayOfWeek = getWeekdayVN(sessionDate);
-        const isTrainingDay = ALLOWED_TRAINING_DAYS.has(dayOfWeek);
-        lockNotice.textContent = isTrainingDay
-          ? 'Tài khoản cấp dưới chỉ được điểm danh vào đúng ngày hôm nay (Thứ 2, Thứ 4, Thứ 6) trong khung 18:00 - 20:30.'
-          : 'Hôm nay không phải lịch tập Thứ 2, Thứ 4, Thứ 6 — tài khoản cấp dưới đang ở chế độ chỉ xem.';
-      }
+      const dayOfWeek = getWeekdayVN(sessionDate);
+      const isTrainingDay = ALLOWED_TRAINING_DAYS.has(dayOfWeek);
+      lockNotice.textContent = isTrainingDay
+        ? 'Tài khoản cấp dưới chỉ được điểm danh vào đúng ngày hôm nay (Thứ 2, Thứ 4, Thứ 6).'
+        : 'Hôm nay không phải lịch tập Thứ 2, Thứ 4, Thứ 6 — tài khoản cấp dưới đang ở chế độ chỉ xem.';
       lockNotice.classList.remove('hidden');
     } else {
       lockNotice.classList.add('hidden');
@@ -275,8 +235,7 @@ function updateOffReasonButtonsStyle(sessionDate) {
 
 function renderAttendanceTable() {
   const sessionDate = document.getElementById('attendanceDate')?.value || '';
-  const keyword = (document.getElementById('attSearchInput')?.value || '').toLowerCase().trim();
-  const beltFilter = document.getElementById('attBeltFilter')?.value || 'ALL';
+  const keyword = document.getElementById('attSearchInput').value.toLowerCase().trim();
   const tbody = document.getElementById('attendanceTableBody');
   const clubOffBanner = document.getElementById('clubOffBanner');
   const clubOffReasonText = document.getElementById('clubOffReasonText');
@@ -293,20 +252,17 @@ function renderAttendanceTable() {
   let presentCount = 0;
   let absentCount = 0;
   activeStudents.forEach(s => {
-    const st = attendanceMap.get(s.id)?.status;
+    const st = attendanceMap.get(s.id);
     if (st === 'present') presentCount++;
     else if (st === 'absent') absentCount++;
   });
   document.getElementById('attPresentCount').textContent = presentCount;
   document.getElementById('attAbsentCount').textContent = absentCount;
 
-  const filtered = activeStudents.filter(s => {
-    const matchKw =
-      (s.full_name || '').toLowerCase().includes(keyword) ||
-      (s.student_code || '').toLowerCase().includes(keyword);
-    const matchBelt = beltFilter === 'ALL' || s.current_belt === beltFilter;
-    return matchKw && matchBelt;
-  });
+  const filtered = activeStudents.filter(s =>
+    (s.full_name || '').toLowerCase().includes(keyword) ||
+    (s.student_code || '').toLowerCase().includes(keyword)
+  );
 
   if (filtered.length === 0) {
     tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Không có võ sinh đang tập nào phù hợp.</td></tr>';
@@ -314,24 +270,19 @@ function renderAttendanceTable() {
   }
 
   tbody.innerHTML = filtered.map(s => {
-    const entry = attendanceMap.get(s.id);
-    const st = entry?.status || null;
-    const timeBadge = entry?.timeIso
-      ? `<span class="ml-1.5 text-[11px] font-mono text-slate-500">(${formatTimeVN(entry.timeIso)})</span>`
-      : '';
-
+    const st = attendanceMap.get(s.id);
     const isPresent = st === 'present';
     const isAbsent = st === 'absent';
     const rowLocked = Boolean(activeOffReason) || isStudentLocked(s.id, sessionDate);
 
     let statusBadge = '<span class="text-slate-400 font-medium">Chưa điểm danh</span>';
     if (isPresent) {
-      statusBadge = `<span class="text-emerald-600 font-bold">✓ Có mặt</span>${timeBadge}`;
+      statusBadge = '<span class="text-emerald-600 font-bold">✓ Có mặt</span>';
     } else if (isAbsent) {
-      statusBadge = `<span class="text-red-600 font-semibold">✕ Vắng mặt</span>${timeBadge}`;
+      statusBadge = '<span class="text-red-600 font-semibold">✕ Vắng mặt</span>';
     } else if (OFF_REASONS.has(st)) {
       const reasonLabel = getOffReasonLabel(st);
-      statusBadge = `<span class="text-amber-700 font-semibold bg-amber-50 px-2.5 py-1 rounded-md border border-amber-300">${reasonLabel}</span>${timeBadge}`;
+      statusBadge = `<span class="text-amber-700 font-semibold bg-amber-50 px-2.5 py-1 rounded-md border border-amber-300">${reasonLabel}</span>`;
     }
 
     let absentCellButton = '';
@@ -351,7 +302,7 @@ function renderAttendanceTable() {
       absentCellButton = `<button
            type="button"
            onclick="window.setAttendanceStatus('${s.id}', 'absent')"
-           title="${hasFullAdminAccess ? 'Nhấn lần nữa để bỏ chọn Vắng' : 'Đang đánh dấu Vắng'}"
+           title="Đang đánh dấu Vắng"
            class="w-5 h-5 inline-flex items-center justify-center rounded border border-red-600 bg-red-600 text-white hover:bg-red-700 cursor-pointer"
          >${renderBoldCrossIcon('text-white')}</button>`;
     } else {
@@ -363,10 +314,6 @@ function renderAttendanceTable() {
          >${renderBoldCrossIcon('text-transparent')}</button>`;
     }
 
-    const presentChangeHandler = hasFullAdminAccess
-      ? `window.setAttendanceStatus('${s.id}', 'present')`
-      : `window.setAttendanceStatus('${s.id}', this.checked ? 'present' : 'absent')`;
-
     return `
       <tr class="hover:bg-slate-50 ${rowLocked ? '' : 'cursor-pointer'}" onclick="window.toggleAttendanceRow('${s.id}')">
         <td class="py-3 px-4 text-center" onclick="event.stopPropagation()">
@@ -374,8 +321,7 @@ function renderAttendanceTable() {
             type="checkbox" 
             ${isPresent ? 'checked' : ''} 
             ${rowLocked ? 'disabled' : ''}
-            onchange="${presentChangeHandler}"
-            title="${hasFullAdminAccess && isPresent ? 'Nhấn lần nữa để bỏ chọn Có mặt' : 'Đánh dấu Có mặt'}"
+            onchange="window.setAttendanceStatus('${s.id}', this.checked ? 'present' : 'absent')"
             class="w-5 h-5 accent-emerald-600 rounded cursor-pointer ${rowLocked ? 'opacity-60 cursor-not-allowed' : ''}"
           >
         </td>
@@ -394,42 +340,20 @@ function renderAttendanceTable() {
 window.setAttendanceStatus = async (studentId, nextStatus) => {
   const sessionDate = document.getElementById('attendanceDate').value;
   if (activeOffReason || isStudentLocked(studentId, sessionDate)) return;
-
-  const currentStatus = attendanceMap.get(studentId)?.status || null;
-
-  // Admin có quyền bỏ chọn điểm danh khi nhấn lại ô đang chọn
-  if (hasFullAdminAccess && currentStatus === nextStatus) {
-    attendanceMap.delete(studentId);
-    renderAttendanceTable();
-    await deleteStudentsAttendance([studentId]);
-    return;
-  }
-
-  const nowIso = new Date().toISOString();
-  attendanceMap.set(studentId, { status: nextStatus, timeIso: nowIso });
+  attendanceMap.set(studentId, nextStatus);
   renderAttendanceTable();
-  await saveStudentsAttendance([studentId], nowIso);
+  await saveStudentsAttendance([studentId]);
 };
 
 window.toggleAttendanceRow = async (studentId) => {
   const sessionDate = document.getElementById('attendanceDate').value;
   if (activeOffReason || isStudentLocked(studentId, sessionDate)) return;
-  const current = attendanceMap.get(studentId)?.status;
-  if (hasFullAdminAccess) {
-    if (!current) {
-      await window.setAttendanceStatus(studentId, 'present');
-    } else if (current === 'present') {
-      await window.setAttendanceStatus(studentId, 'absent');
-    } else {
-      await window.setAttendanceStatus(studentId, current);
-    }
-    return;
-  }
+  const current = attendanceMap.get(studentId);
   const nextStatus = current === 'present' ? 'absent' : 'present';
   await window.setAttendanceStatus(studentId, nextStatus);
 };
 
-async function saveStudentsAttendance(studentIds, overrideIso = null) {
+async function saveStudentsAttendance(studentIds) {
   const sessionDate = document.getElementById('attendanceDate').value;
   if (!sessionDate || !canStaffOperateDate(sessionDate) || !studentIds || studentIds.length === 0) return;
 
@@ -437,17 +361,15 @@ async function saveStudentsAttendance(studentIds, overrideIso = null) {
   if (validIds.length === 0) return;
 
   const nowMs = Date.now();
-  const nowIso = overrideIso || new Date(nowMs).toISOString();
   const payload = validIds.map(id => {
-    const st = activeOffReason ? activeOffReason : (attendanceMap.get(id)?.status || 'absent');
+    const st = activeOffReason ? activeOffReason : (attendanceMap.get(id) || 'absent');
     const existingSavedMs = savedAtMap.get(id);
     return {
       student_id: id,
       session_date: sessionDate,
       is_present: st === 'present',
       status: st,
-      created_at: existingSavedMs ? new Date(existingSavedMs).toISOString() : new Date(nowMs).toISOString(),
-      updated_at: nowIso
+      created_at: existingSavedMs ? new Date(existingSavedMs).toISOString() : new Date(nowMs).toISOString()
     };
   });
 
@@ -463,10 +385,6 @@ async function saveStudentsAttendance(studentIds, overrideIso = null) {
   validIds.forEach(id => {
     if (!savedAtMap.has(id)) {
       savedAtMap.set(id, nowMs);
-    }
-    const prev = attendanceMap.get(id);
-    if (prev) {
-      attendanceMap.set(id, { ...prev, timeIso: nowIso });
     }
   });
 
