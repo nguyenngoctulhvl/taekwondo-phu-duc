@@ -8,20 +8,24 @@ export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 export const BELT_LEVELS = [
   'Cấp 10 - Đai Trắng',
-  'Cấp 9 - Đai Vàng 1',
-  'Cấp 8 - Đai Vàng 2',
-  'Cấp 7 - Đai Xanh 1',
-  'Cấp 6 - Đai Xanh 2',
-  'Cấp 5 - Đai Xanh 3',
-  'Cấp 4 - Đai Đỏ 1',
-  'Cấp 3 - Đai Đỏ 2',
-  'Cấp 2 - Đai Đỏ 3',
-  'Cấp 1 - Đai Đỏ 4',
-  '1 Đẳng - Huyền Đai',
-  '2 Đẳng - Huyền Đai',
-  '3 Đẳng - Huyền Đai',
-  '4 Đẳng - Huyền Đai',
-  '5 Đẳng - Huyền Đai'
+  'Cấp 9 - Đai Trắng 1 vạch',
+  'Cấp 8 - Đai Trắng 2 vạch',
+  'Cấp 7 - Đai Vàng',
+  'Cấp 6 - Đai Xanh lá',
+  'Cấp 5 - Đai Xanh dương',
+  'Cấp 4 - Đai Đỏ',
+  'Cấp 3 - Đai Đỏ 1 vạch',
+  'Cấp 2 - Đai Đỏ 2 vạch',
+  'Cấp 1 - Đai Đỏ 3 vạch',
+  '1 Đẳng',
+  '2 Đẳng',
+  '3 Đẳng',
+  '4 Đẳng',
+  '5 Đẳng',
+  '6 Đẳng',
+  '7 Đẳng',
+  '8 Đẳng',
+  '9 Đẳng'
 ];
 
 export function formatDateVN(dateStr) {
