@@ -54,13 +54,42 @@ export function getBeltRankIndex(beltName) {
   return 999;
 }
 
-export function sortByBeltLevel(list, beltSelector = item => item.current_belt, nameSelector = item => item.full_name) {
+export function getGenderRank(gender) {
+  const val = String(gender || '').trim().toLowerCase();
+  if (val === 'nam' || val === 'male' || val === 'm') return 0;
+  if (val === 'nữ' || val === 'nu' || val === 'female' || val === 'f') return 1;
+  return 2;
+}
+
+export function sortByBeltLevel(
+  list,
+  beltSelector = item => item.current_belt,
+  nameSelector = item => item.full_name,
+  genderSelector = item => item.gender
+) {
   return [...(list || [])].sort((a, b) => {
     const rankA = getBeltRankIndex(beltSelector(a));
     const rankB = getBeltRankIndex(beltSelector(b));
     if (rankA !== rankB) return rankA - rankB;
+
+    const genderA = getGenderRank(genderSelector(a));
+    const genderB = getGenderRank(genderSelector(b));
+    if (genderA !== genderB) return genderA - genderB;
+
     return String(nameSelector(a) || '').localeCompare(String(nameSelector(b) || ''), 'vi');
   });
+}
+
+export function formatTimeVN(isoStr) {
+  if (!isoStr) return '';
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return '';
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(dt);
 }
 
 export function formatDateVN(dateStr) {
@@ -75,4 +104,16 @@ export function formatDateVN(dateStr) {
   const m = String(dt.getMonth() + 1).padStart(2, '0');
   const y = dt.getFullYear();
   return `${d}/${m}/${y}`;
+}
+
+export function formatTimeVN(isoStr) {
+  if (!isoStr) return '';
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return '';
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(dt);
 }
