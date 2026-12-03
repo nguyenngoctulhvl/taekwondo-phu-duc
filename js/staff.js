@@ -159,12 +159,40 @@ export async function initStaffManagementModule() {
 
   createForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const fullName = document.getElementById('createStaffName')?.value.trim() || '';
-    const email = document.getElementById('createStaffEmail')?.value.trim() || '';
-    const position = document.getElementById('createStaffPosition')?.value || 'HLV Phó';
 
-    if (!fullName || !email) {
-      alert('Vui lòng nhập đầy đủ họ tên và email tài khoản.');
+    const nameInput =
+      document.getElementById('createStaffName') ||
+      document.getElementById('staffFullName') ||
+      document.getElementById('newStaffName') ||
+      createForm.querySelector('input[name="full_name"], input[type="text"]');
+
+    const emailInput =
+      document.getElementById('createStaffEmail') ||
+      document.getElementById('staffEmail') ||
+      document.getElementById('newStaffEmail') ||
+      createForm.querySelector('input[name="email"], input[type="email"]');
+
+    const positionInput =
+      document.getElementById('createStaffPosition') ||
+      document.getElementById('staffPosition') ||
+      createForm.querySelector('select');
+
+    const fullName = (nameInput?.value || '').trim();
+    const email = (emailInput?.value || '').trim();
+    const position = (positionInput?.value || 'HLV Phó').trim();
+
+    if (!fullName && !email) {
+      alert('Vui lòng nhập họ tên và email tài khoản.');
+      return;
+    }
+    if (!fullName) {
+      alert('Vui lòng nhập họ tên tài khoản.');
+      nameInput?.focus();
+      return;
+    }
+    if (!email) {
+      alert('Vui lòng nhập email tài khoản.');
+      emailInput?.focus();
       return;
     }
 
