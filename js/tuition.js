@@ -29,6 +29,34 @@ function getTodayVNString() {
   return `${y}-${m}-${d}`;
 }
 
+async function getCurrentCollectorName() {
+  const rawStaffSession = sessionStorage.getItem('phuduc_staff_session');
+  if (rawStaffSession) {
+    try {
+      const st = JSON.parse(rawStaffSession);
+      if (st?.full_name) return st.full_name;
+      if (st?.username) return st.username;
+    } catch (_) {}
+  }
+
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (user) {
+    if (user.user_metadata?.full_name) return user.user_metadata.full_name;
+    if (user.email) {
+      const { data: staffRow } = await supabase
+        .from('staff')
+        .select('full_name')
+        .eq('login_email', user.email.toLowerCase())
+        .maybeSingle();
+      if (staffRow?.full_name) return staffRow.full_name;
+      return user.email.split('@')[0];
+    }
+  }
+
+  return hasFullAdminAccess ? 'HLV Trưởng' : 'HLV';
+}
+
 let hasFullAdminAccess = true;
 let activeStudents = [];
 let tuitionMap = new Map();
@@ -132,8 +160,9 @@ function renderTuitionTable() {
     return matchStatus && matchKeyword;
   });
 
+  const colSpanCount = hasFullAdminAccess ? 8 : 7;
   if (filtered.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="7" class="py-6 text-center text-slate-400">Không có võ sinh nào phù hợp với bộ lọc.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${colSpanCount}" class="py-6 text-center text-slate-400">Không có võ sinh nào phù hợp với bộ lọc.</td></tr>`;
     return;
   }
 
@@ -147,43 +176,37 @@ function renderTuitionTable() {
       : '<span class="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">Chưa đóng</span>';
 
     const paidDateText = isPaid && rec.paid_date ? formatDateVN(rec.paid_date) : '-';
+    const collectorName = isPaid
+      ? (rec?.collected_by || rec?.marked_by || '-')
+      : '-';
 
-    let actionCell = '';
-    if (locked) {
-      actionCell = `<td class="py-3 px-4 text-right whitespace-nowrap"></td>`;
-    } else if (isPaid) {
-      actionCell = `
-        <td class="py-3 px-4 text-right whitespace-nowrap">
-          <button
-            onclick="window.toggleTuitionStatus('${s.id}', false)"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-red-100 text-slate-700 hover:text-red-700 transition"
-          >
-            Hủy đóng
-          </button>
-        </td>
-      `;
-    } else {
-      actionCell = `
-        <td class="py-3 px-4 text-right whitespace-nowrap">
-          <button
-            onclick="window.toggleTuitionStatus('${s.id}', true)"
-            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition"
-          >
-            Đánh dấu Đã đóng
-          </button>
-        </td>
-      `;
-    }
+    const adminCollectorCell = hasFullAdminAccess
+      ? `<td class="py-3 px-4 text-slate-700 font-medium whitespace-nowrap">${collectorName}</td>`
+      : '';
+
+    const checkboxCell = `
+      <td class="py-3 px-4 text-center whitespace-nowrap">
+        <input
+          type="checkbox"
+          ${isPaid ? 'checked' : ''}
+          ${locked ? 'disabled' : ''}
+          onchange="window.toggleTuitionStatus('${s.id}', this.checked)"
+          title="${isPaid ? 'Bỏ tích để hủy đóng học phí' : 'Tích để đánh dấu Đã đóng học phí'}"
+          class="w-5 h-5 accent-emerald-600 rounded cursor-pointer ${locked ? 'opacity-60 cursor-not-allowed' : ''}"
+        >
+      </td>
+    `;
 
     return `
       <tr class="hover:bg-slate-50">
-        <td class="py-3 px-4 font-mono font-semibold text-blue-800">${s.student_code || '-'}</td>
-        <td class="py-3 px-4 font-semibold text-slate-900">${s.full_name}</td>
-        <td class="py-3 px-4 text-slate-600">${formatDateVN(s.dob)}</td>
-        <td class="py-3 px-4 font-medium text-blue-900">${s.current_belt || '-'}</td>
-        <td class="py-3 px-4">${statusBadge}</td>
-        <td class="py-3 px-4 text-slate-600">${paidDateText}</td>
-        ${actionCell}
+        ${checkboxCell}
+        <td class="py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${s.student_code || '-'}</td>
+        <td class="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${s.full_name}</td>
+        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${formatDateVN(s.dob)}</td>
+        <td class="py-3 px-4 font-medium text-blue-900 whitespace-nowrap">${s.current_belt || '-'}</td>
+        <td class="py-3 px-4 whitespace-nowrap">${statusBadge}</td>
+        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${paidDateText}</td>
+        ${adminCollectorCell}
       </tr>
     `;
   }).join('');
@@ -203,12 +226,14 @@ window.toggleTuitionStatus = async (studentId, markAsPaid) => {
   const monthYearLabel = `${month}/${year}`;
   const todayStr = getTodayVNString();
   const nowIso = new Date().toISOString();
+  const collectorName = markAsPaid ? await getCurrentCollectorName() : null;
 
   const payload = {
     student_id: studentId,
     month_year: monthYearLabel,
     is_paid: markAsPaid,
     paid_date: markAsPaid ? todayStr : null,
+    collected_by: collectorName,
     created_at: existing?.created_at || nowIso,
     updated_at: nowIso
   };

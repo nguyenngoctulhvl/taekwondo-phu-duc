@@ -14,6 +14,9 @@ let examsList = [];
 let selectedExamId = null;
 let currentCandidates = [];
 let onStudentsPromotedCallback = null;
+let availableCandidatesForModal = [];
+let selectedCandidateIds = new Set();
+let isAddCandidatesOnly = false;
 
 function formatPersonName(rawName) {
   if (!rawName) return '';
@@ -67,18 +70,34 @@ function normalizeResultValue(rawVal) {
   return 'Chờ kết quả';
 }
 
-export async function initExamsModule(studentsList, onPromoted) {
+function applyExamPermissionsUI() {
+  const hiddenForAddOnlyIds = [
+    'openNewExamModalBtn',
+    'importExamExcelBtn',
+    'exportExamTemplateBtn',
+    'deleteExamBtn'
+  ];
+
+  hiddenForAddOnlyIds.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (isAddCandidatesOnly) {
+      el.classList.add('hidden');
+    } else {
+      el.classList.remove('hidden');
+    }
+  });
+}
+
+export async function initExamsModule(studentsList, onPromoted, addOnly = false) {
   activeStudents = sortByBeltLevel(
     (studentsList || []).filter(s => s.status === 'Đang tập'),
     s => s.current_belt
   );
   onStudentsPromotedCallback = onPromoted || null;
+  isAddCandidatesOnly = Boolean(addOnly);
 
-  const currentBeltSelect = document.getElementById('candidateCurrentBelt');
-  if (currentBeltSelect) {
-    currentBeltSelect.innerHTML = BELT_LEVELS.map(b => `<option value="${b}">${b}</option>`).join('');
-  }
-
+  applyExamPermissionsUI();
   setupExamModals();
   setupExamExcelEvents();
   await loadExamsList();
@@ -95,6 +114,8 @@ export async function refreshExamsStudents(studentsList) {
 }
 
 function setupExamExcelEvents() {
+  if (isAddCandidatesOnly) return;
+
   document.getElementById('exportExamTemplateBtn')?.addEventListener('click', exportExamTemplateExcel);
 
   const fileInput = document.getElementById('importExamExcelInput');
@@ -118,6 +139,7 @@ function setupExamExcelEvents() {
 }
 
 async function exportExamTemplateExcel() {
+  if (isAddCandidatesOnly) return;
   try {
     if (!selectedExamId) {
       alert('Vui lòng chọn một kỳ thi trước khi xuất file mẫu.');
@@ -213,6 +235,7 @@ async function exportExamTemplateExcel() {
 }
 
 async function handleImportExamExcel(file) {
+  if (isAddCandidatesOnly) return;
   try {
     if (!selectedExamId) {
       alert('Vui lòng chọn một kỳ thi trước khi nhập file Excel.');
@@ -388,6 +411,7 @@ window.selectExam = async (examId) => {
   document.getElementById('examDetailContainer').classList.remove('hidden');
   document.getElementById('selectedExamTitle').textContent = exam.exam_name;
   document.getElementById('selectedExamDate').textContent = `Ngày thi: ${formatDateVN(exam.exam_date)}`;
+  applyExamPermissionsUI();
 
   await loadExamCandidates(examId);
 };
@@ -413,6 +437,10 @@ async function loadExamCandidates(examId) {
 
 function renderExamCandidates() {
   const tbody = document.getElementById('examCandidatesBody');
+  const countEl = document.getElementById('examCandidatesCount');
+  if (countEl) {
+    countEl.textContent = currentCandidates.length;
+  }
   if (!tbody) return;
 
   if (currentCandidates.length === 0) {
@@ -425,32 +453,48 @@ function renderExamCandidates() {
     const currentResult = c.result || 'Chờ kết quả';
     const computedTargetBelt = getNextBeltSuggestion(st.current_belt) || c.target_belt || '-';
 
+    const resultSelectHtml = isAddCandidatesOnly
+      ? `
+        <span class="inline-block px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+          ${currentResult}
+        </span>
+      `
+      : `
+        <select
+          onchange="window.onCandidateResultChange('${c.id}', '${c.student_id}', '${computedTargetBelt}', this.value)"
+          class="w-full px-2 py-1 border border-slate-300 rounded-lg text-sm bg-white"
+        >
+          <option value="Chờ kết quả" ${currentResult === 'Chờ kết quả' ? 'selected' : ''}>Chờ kết quả</option>
+          <option value="Đạt" ${currentResult === 'Đạt' ? 'selected' : ''}>Đạt</option>
+          <option value="Không đạt" ${currentResult === 'Không đạt' ? 'selected' : ''}>Không đạt</option>
+        </select>
+      `;
+
+    const deleteActionHtml = isAddCandidatesOnly
+      ? ''
+      : `
+        <button
+          type="button"
+          onclick="window.removeCandidate('${c.id}')"
+          class="text-xs font-semibold text-red-600 hover:underline"
+        >
+          Xóa
+        </button>
+      `;
+
     return `
       <tr>
-        <td class="py-2.5 px-3">
+        <td class="py-2.5 px-3 whitespace-nowrap">
           <div class="font-mono text-xs font-bold text-blue-800">${st.student_code || '-'}</div>
           <div class="font-semibold text-slate-900">${st.full_name || '-'}</div>
         </td>
-        <td class="py-2.5 px-3 text-slate-600">${st.current_belt || '-'}</td>
-        <td class="py-2.5 px-3 font-semibold text-blue-900">${computedTargetBelt}</td>
-        <td class="py-2.5 px-3">
-          <select
-            onchange="window.onCandidateResultChange('${c.id}', '${c.student_id}', '${computedTargetBelt}', this.value)"
-            class="w-full px-2 py-1 border border-slate-300 rounded-lg text-sm bg-white"
-          >
-            <option value="Chờ kết quả" ${currentResult === 'Chờ kết quả' ? 'selected' : ''}>Chờ kết quả</option>
-            <option value="Đạt" ${currentResult === 'Đạt' ? 'selected' : ''}>Đạt</option>
-            <option value="Không đạt" ${currentResult === 'Không đạt' ? 'selected' : ''}>Không đạt</option>
-          </select>
+        <td class="py-2.5 px-3 text-slate-600 whitespace-nowrap">${st.current_belt || '-'}</td>
+        <td class="py-2.5 px-3 font-semibold text-blue-900 whitespace-nowrap">${computedTargetBelt}</td>
+        <td class="py-2.5 px-3 whitespace-nowrap min-w-[140px]">
+          ${resultSelectHtml}
         </td>
         <td class="py-2.5 px-3 text-right whitespace-nowrap">
-          <button
-            type="button"
-            onclick="window.removeCandidate('${c.id}')"
-            class="text-xs font-semibold text-red-600 hover:underline"
-          >
-            Xóa
-          </button>
+          ${deleteActionHtml}
         </td>
       </tr>
     `;
@@ -458,6 +502,7 @@ function renderExamCandidates() {
 }
 
 window.onCandidateResultChange = async (candidateId, studentId, targetBelt, nextResult) => {
+  if (isAddCandidatesOnly) return;
   const resultVal = nextResult || 'Chờ kết quả';
 
   const { error } = await supabase
@@ -490,6 +535,7 @@ window.onCandidateResultChange = async (candidateId, studentId, targetBelt, next
 };
 
 window.removeCandidate = async (candidateId) => {
+  if (isAddCandidatesOnly) return;
   if (!confirm('Xóa thí sinh này khỏi kỳ thi?')) return;
   const { error } = await supabase.from('exam_results').delete().eq('id', candidateId);
   if (error) {
@@ -499,107 +545,191 @@ window.removeCandidate = async (candidateId) => {
   await loadExamCandidates(selectedExamId);
 };
 
-function updateTargetBeltPreview() {
-  const currentBeltSelect = document.getElementById('candidateCurrentBelt');
-  const previewEl = document.getElementById('candidateTargetBeltPreview');
-  if (!currentBeltSelect || !previewEl) return;
-  const nextBelt = getNextBeltSuggestion(currentBeltSelect.value);
-  previewEl.textContent = `Cấp đai dự thi tự động: ${nextBelt || '-'}`;
+function updateCandidateSelectionSummary() {
+  const summaryEl = document.getElementById('candidateSelectedSummary');
+  const submitBtn = document.getElementById('submitAddCandidatesBtn');
+  const count = selectedCandidateIds.size;
+
+  if (summaryEl) {
+    if (count === 0) {
+      summaryEl.textContent = 'Bấm để chọn võ sinh đang tập...';
+      summaryEl.classList.remove('font-semibold', 'text-blue-900');
+      summaryEl.classList.add('text-slate-700');
+    } else {
+      summaryEl.textContent = `Đã chọn ${count} võ sinh dự thi`;
+      summaryEl.classList.remove('text-slate-700');
+      summaryEl.classList.add('font-semibold', 'text-blue-900');
+    }
+  }
+
+  if (submitBtn) {
+    submitBtn.textContent = count > 0 ? `Thêm thí sinh (${count})` : 'Thêm thí sinh';
+  }
 }
+
+function renderCandidateChecklist() {
+  const container = document.getElementById('candidateChecklistContainer');
+  if (!container) return;
+
+  const keyword = (document.getElementById('candidateSearchInput')?.value || '').toLowerCase().trim();
+  const filtered = availableCandidatesForModal.filter(s =>
+    (s.full_name || '').toLowerCase().includes(keyword) ||
+    (s.student_code || '').toLowerCase().includes(keyword) ||
+    (s.current_belt || '').toLowerCase().includes(keyword)
+  );
+
+  if (filtered.length === 0) {
+    container.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">Không tìm thấy võ sinh phù hợp.</p>';
+    return;
+  }
+
+  container.innerHTML = filtered.map(s => {
+    const isChecked = selectedCandidateIds.has(s.id);
+    const nextBelt = getNextBeltSuggestion(s.current_belt);
+    return `
+      <label class="flex items-start gap-2.5 p-2.5 hover:bg-blue-50/70 rounded-lg cursor-pointer transition select-none">
+        <input
+          type="checkbox"
+          value="${s.id}"
+          ${isChecked ? 'checked' : ''}
+          onchange="window.toggleCandidateCheckbox('${s.id}', this.checked)"
+          class="mt-0.5 w-4 h-4 accent-emerald-600 rounded cursor-pointer shrink-0"
+        >
+        <div class="min-w-0 flex-1 text-xs">
+          <div class="font-semibold text-slate-900 truncate">
+            ${s.student_code ? `<span class="font-mono text-blue-800">[${s.student_code}]</span> ` : ''}${s.full_name}
+          </div>
+          <div class="text-slate-500 mt-0.5 truncate">
+            ${s.current_belt || '-'} → <span class="text-blue-800 font-medium">${nextBelt || '-'}</span>
+          </div>
+        </div>
+      </label>
+    `;
+  }).join('');
+}
+
+window.toggleCandidateCheckbox = (studentId, checked) => {
+  if (!studentId) return;
+  if (checked) {
+    selectedCandidateIds.add(studentId);
+  } else {
+    selectedCandidateIds.delete(studentId);
+  }
+  updateCandidateSelectionSummary();
+};
 
 function setupExamModals() {
   const newExamModal = document.getElementById('newExamModal');
   const newExamForm = document.getElementById('newExamForm');
 
-  document.getElementById('openNewExamModalBtn')?.addEventListener('click', () => {
-    newExamForm.reset();
-    document.getElementById('examDateInput').valueAsDate = new Date();
-    newExamModal.classList.remove('hidden');
-  });
+  if (!isAddCandidatesOnly) {
+    document.getElementById('openNewExamModalBtn')?.addEventListener('click', () => {
+      newExamForm.reset();
+      document.getElementById('examDateInput').valueAsDate = new Date();
+      newExamModal.classList.remove('hidden');
+    });
 
-  const closeNewExam = () => newExamModal.classList.add('hidden');
-  document.getElementById('closeNewExamModalBtn')?.addEventListener('click', closeNewExam);
-  document.getElementById('cancelNewExamBtn')?.addEventListener('click', closeNewExam);
+    const closeNewExam = () => newExamModal.classList.add('hidden');
+    document.getElementById('closeNewExamModalBtn')?.addEventListener('click', closeNewExam);
+    document.getElementById('cancelNewExamBtn')?.addEventListener('click', closeNewExam);
 
-  newExamForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const examName = document.getElementById('examNameInput').value.trim();
-    const examDate = document.getElementById('examDateInput').value;
-    if (!examName || !examDate) return;
+    newExamForm?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const examName = document.getElementById('examNameInput').value.trim();
+      const examDate = document.getElementById('examDateInput').value;
+      if (!examName || !examDate) return;
 
-    const { data, error } = await supabase
-      .from('exams')
-      .insert([{ exam_name: examName, exam_date: examDate }])
-      .select()
-      .single();
+      const { data, error } = await supabase
+        .from('exams')
+        .insert([{ exam_name: examName, exam_date: examDate }])
+        .select()
+        .single();
 
-    if (error) {
-      alert('Lỗi tạo kỳ thi: ' + error.message);
-      return;
-    }
+      if (error) {
+        alert('Lỗi tạo kỳ thi: ' + error.message);
+        return;
+      }
 
-    closeNewExam();
-    await loadExamsList();
-    if (data?.id) {
-      await window.selectExam(data.id);
-    }
-  });
+      closeNewExam();
+      await loadExamsList();
+      if (data?.id) {
+        await window.selectExam(data.id);
+      }
+    });
 
-  document.getElementById('deleteExamBtn')?.addEventListener('click', async () => {
-    if (!selectedExamId) return;
-    if (!confirm('Bạn có chắc chắn muốn xóa kỳ thi này và toàn bộ danh sách thí sinh bên trong?')) return;
+    document.getElementById('deleteExamBtn')?.addEventListener('click', async () => {
+      if (!selectedExamId) return;
+      if (!confirm('Bạn có chắc chắn muốn xóa kỳ thi này và toàn bộ danh sách thí sinh bên trong?')) return;
 
-    const { error } = await supabase.from('exams').delete().eq('id', selectedExamId);
-    if (error) {
-      alert('Lỗi xóa kỳ thi: ' + error.message);
-      return;
-    }
+      const { error } = await supabase.from('exams').delete().eq('id', selectedExamId);
+      if (error) {
+        alert('Lỗi xóa kỳ thi: ' + error.message);
+        return;
+      }
 
-    selectedExamId = null;
-    document.getElementById('examDetailContainer').classList.add('hidden');
-    document.getElementById('noExamSelected').classList.remove('hidden');
-    await loadExamsList();
-  });
+      selectedExamId = null;
+      document.getElementById('examDetailContainer').classList.add('hidden');
+      document.getElementById('noExamSelected').classList.remove('hidden');
+      await loadExamsList();
+    });
+  }
 
   const addCandidateModal = document.getElementById('addCandidateModal');
   const addCandidateForm = document.getElementById('addCandidateForm');
-  const studentSelect = document.getElementById('candidateStudentSelect');
-  const currentBeltSelect = document.getElementById('candidateCurrentBelt');
+  const dropdownToggle = document.getElementById('candidateDropdownToggle');
+  const dropdownMenu = document.getElementById('candidateDropdownMenu');
+  const searchInput = document.getElementById('candidateSearchInput');
+
+  dropdownToggle?.addEventListener('click', () => {
+    dropdownMenu?.classList.toggle('hidden');
+    if (dropdownMenu && !dropdownMenu.classList.contains('hidden')) {
+      searchInput?.focus();
+    }
+  });
+
+  searchInput?.addEventListener('input', renderCandidateChecklist);
+
+  document.getElementById('selectAllCandidatesBtn')?.addEventListener('click', () => {
+    const keyword = (searchInput?.value || '').toLowerCase().trim();
+    availableCandidatesForModal.forEach(s => {
+      const match =
+        (s.full_name || '').toLowerCase().includes(keyword) ||
+        (s.student_code || '').toLowerCase().includes(keyword) ||
+        (s.current_belt || '').toLowerCase().includes(keyword);
+      if (match) {
+        selectedCandidateIds.add(s.id);
+      }
+    });
+    renderCandidateChecklist();
+    updateCandidateSelectionSummary();
+  });
+
+  document.getElementById('clearAllCandidatesBtn')?.addEventListener('click', () => {
+    selectedCandidateIds.clear();
+    renderCandidateChecklist();
+    updateCandidateSelectionSummary();
+  });
 
   document.getElementById('openAddCandidateBtn')?.addEventListener('click', () => {
     if (!selectedExamId) return;
     const existingIds = new Set(currentCandidates.map(c => c.student_id));
-    const available = sortByBeltLevel(
+    availableCandidatesForModal = sortByBeltLevel(
       activeStudents.filter(s => !existingIds.has(s.id)),
       s => s.current_belt
     );
 
-    if (available.length === 0) {
+    if (availableCandidatesForModal.length === 0) {
       alert('Tất cả võ sinh đang tập đã có trong kỳ thi này.');
       return;
     }
 
-    studentSelect.innerHTML = available
-      .map(s => `<option value="${s.id}">${s.student_code ? `[${s.student_code}] ` : ''}${s.full_name} — ${s.current_belt}</option>`)
-      .join('');
-
-    const firstStudent = available[0];
-    if (currentBeltSelect && firstStudent.current_belt) {
-      currentBeltSelect.value = firstStudent.current_belt;
-    }
-    updateTargetBeltPreview();
+    selectedCandidateIds.clear();
+    if (searchInput) searchInput.value = '';
+    dropdownMenu?.classList.remove('hidden');
+    renderCandidateChecklist();
+    updateCandidateSelectionSummary();
     addCandidateModal.classList.remove('hidden');
   });
-
-  studentSelect?.addEventListener('change', () => {
-    const st = activeStudents.find(s => s.id === studentSelect.value);
-    if (st && currentBeltSelect && st.current_belt) {
-      currentBeltSelect.value = st.current_belt;
-      updateTargetBeltPreview();
-    }
-  });
-
-  currentBeltSelect?.addEventListener('change', updateTargetBeltPreview);
 
   const closeCandidateModal = () => addCandidateModal.classList.add('hidden');
   document.getElementById('closeCandidateModalBtn')?.addEventListener('click', closeCandidateModal);
@@ -608,27 +738,41 @@ function setupExamModals() {
   addCandidateForm?.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!selectedExamId) return;
-    const studentId = studentSelect.value;
-    const chosenCurrentBelt = currentBeltSelect?.value || '';
-    const autoTargetBelt = getNextBeltSuggestion(chosenCurrentBelt);
-    if (!studentId || !autoTargetBelt) return;
 
-    const st = activeStudents.find(s => s.id === studentId);
-    if (st && chosenCurrentBelt && chosenCurrentBelt !== st.current_belt) {
-      await supabase
-        .from('students')
-        .update({ current_belt: chosenCurrentBelt })
-        .eq('id', studentId);
+    if (selectedCandidateIds.size === 0) {
+      alert('Vui lòng chọn ít nhất 1 võ sinh đang tập để thêm vào kỳ thi.');
+      return;
     }
 
-    const { error } = await supabase
-      .from('exam_results')
-      .insert([{
+    const submitBtn = document.getElementById('submitAddCandidatesBtn');
+    if (submitBtn) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Đang thêm...';
+    }
+
+    const rowsToInsert = [];
+    selectedCandidateIds.forEach(studentId => {
+      const st = activeStudents.find(s => s.id === studentId);
+      if (!st) return;
+      const autoTargetBelt = getNextBeltSuggestion(st.current_belt);
+      if (!autoTargetBelt) return;
+
+      rowsToInsert.push({
         exam_id: selectedExamId,
         student_id: studentId,
         target_belt: autoTargetBelt,
         result: 'Chờ kết quả'
-      }]);
+      });
+    });
+
+    const { error } = await supabase
+      .from('exam_results')
+      .insert(rowsToInsert);
+
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Thêm thí sinh';
+    }
 
     if (error) {
       alert('Lỗi thêm thí sinh: ' + error.message);

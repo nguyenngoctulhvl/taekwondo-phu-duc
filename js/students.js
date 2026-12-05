@@ -25,16 +25,50 @@ const EXCEL_HEADERS = [
 let currentUserRole = null;
 let currentUserPosition = '';
 let hasFullAdminAccess = false;
+let canAccessExamsTab = false;
+let isViceCoachAddOnly = false;
 let allStudents = [];
+
+function normalizePositionText(pos) {
+  return String(pos || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
 
 function formatPersonName(rawName) {
   if (!rawName) return '';
-  const cleaned = String(rawName).trim().replace(/\s+/g, ' ').toLowerCase();
-  if (!cleaned) return '';
-  return cleaned
+  const str = String(rawName);
+  const hasTrailingSpace = /\s$/.test(str);
+  const normalized = str.trim().replace(/\s+/g, ' ').toLocaleLowerCase('vi-VN');
+  if (!normalized) return '';
+  const formatted = normalized
     .split(' ')
     .map(word => word.charAt(0).toLocaleUpperCase('vi-VN') + word.slice(1))
     .join(' ');
+  return hasTrailingSpace ? `${formatted} ` : formatted;
+}
+
+function attachLiveNameFormatter(inputEl) {
+  if (!inputEl || inputEl.dataset.nameFormatterBound === 'true') return;
+  inputEl.dataset.nameFormatterBound = 'true';
+
+  inputEl.addEventListener('input', () => {
+    const start = inputEl.selectionStart;
+    const end = inputEl.selectionEnd;
+    const prevLen = inputEl.value.length;
+    const nextVal = formatPersonName(inputEl.value);
+    if (nextVal !== inputEl.value) {
+      inputEl.value = nextVal;
+      const diff = nextVal.length - prevLen;
+      if (typeof start === 'number' && typeof end === 'number') {
+        const nextPos = Math.max(0, Math.min(nextVal.length, start + diff));
+        inputEl.setSelectionRange(nextPos, nextPos);
+      }
+    }
+  });
+
+  inputEl.addEventListener('blur', () => {
+    inputEl.value = String(inputEl.value || '').trim().replace(/\s+/g, ' ');
+    inputEl.value = formatPersonName(inputEl.value);
+  });
 }
 
 function canStaffEditStudent(student) {
@@ -325,7 +359,7 @@ async function handleImportExcelFile(file) {
       const row = ws.getRow(r);
       const rawCode = String(extractCellDisplayValue(row.getCell(1)) || '').trim().toUpperCase();
       const rawName = String(extractCellDisplayValue(row.getCell(2)) || '').trim();
-      const fullName = formatPersonName(rawName);
+      const fullName = formatPersonName(rawName).trim();
       const dobRaw = extractCellDisplayValue(row.getCell(3));
       const genderRaw = String(extractCellDisplayValue(row.getCell(4)) || 'Nam').trim();
       const studentPhoneRaw = extractCellDisplayValue(row.getCell(5));
@@ -353,7 +387,7 @@ async function handleImportExcelFile(file) {
       if (rawCode && existingByCode.has(rawCode)) {
         const ex = existingByCode.get(rawCode);
         duplicateCodeDetails.push(
-          `• Dòng ${r} (${fullName} - Mã HV "${rawCode}"): trùng Mã HV với võ sinh "${formatPersonName(ex.full_name)}" trên hệ thống.`
+          `• Dòng ${r} (${fullName} - Mã HV "${rawCode}"): trùng Mã HV với võ sinh "${formatPersonName(ex.full_name).trim()}" trên hệ thống.`
         );
         continue;
       }
@@ -425,17 +459,35 @@ async function initAdminPage() {
   if (mustChange) return;
 
   currentUserPosition = await resolveCurrentUserPosition(authInfo.user, currentUserRole);
-  hasFullAdminAccess = currentUserRole === 'admin' || currentUserPosition === 'HLV Trưởng';
+  const normPos = normalizePositionText(currentUserPosition);
+
+  hasFullAdminAccess = currentUserRole === 'admin' || normPos === 'hlv trưởng';
+  isViceCoachAddOnly = !hasFullAdminAccess && normPos === 'hlv phó';
+  canAccessExamsTab = hasFullAdminAccess || isViceCoachAddOnly;
 
   const roleBadge = document.getElementById('roleBadge');
-  roleBadge.textContent = currentUserPosition;
-
-  if (!hasFullAdminAccess) {
-    document.querySelectorAll('.admin-only').forEach(el => el.classList.add('hidden'));
+  if (roleBadge) {
+    roleBadge.textContent = currentUserPosition || (isViceCoachAddOnly ? 'HLV Phó' : 'HLV');
   }
+
+  document.querySelectorAll('.admin-only').forEach(el => {
+    const insideExamsTab = Boolean(el.closest('#tab-exams'));
+    const isExamsTabBtn = el.matches('.tab-btn[data-tab="exams"]');
+    const allowForViceCoach = isViceCoachAddOnly && (insideExamsTab || isExamsTabBtn);
+
+    if (hasFullAdminAccess || allowForViceCoach) {
+      el.classList.remove('hidden');
+    } else {
+      el.classList.add('hidden');
+    }
+  });
 
   const beltSelect = document.getElementById('currentBelt');
   beltSelect.innerHTML = BELT_LEVELS.map(belt => `<option value="${belt}">${belt}</option>`).join('');
+
+  attachLiveNameFormatter(document.getElementById('fullName'));
+  attachLiveNameFormatter(document.getElementById('staffFullName'));
+  attachLiveNameFormatter(document.getElementById('editStaffFullName'));
 
   setupTabs();
   setupModalEvents();
@@ -445,10 +497,13 @@ async function initAdminPage() {
   await initAttendanceModule(allStudents, hasFullAdminAccess);
   await initTuitionModule(allStudents, hasFullAdminAccess);
 
-  if (hasFullAdminAccess) {
+  if (canAccessExamsTab) {
     await initExamsModule(allStudents, async () => {
       await loadStudents();
-    });
+    }, isViceCoachAddOnly);
+  }
+
+  if (hasFullAdminAccess) {
     await initStaffManagementModule();
   }
 
@@ -479,46 +534,49 @@ function setupExcelEvents() {
   });
 }
 
-function generateNextStudentCode() {
-  let maxNum = 0;
-  allStudents.forEach(s => {
-    if (s.student_code) {
-      const match = s.student_code.toUpperCase().match(/^PD(\d+)$/);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (num > maxNum) maxNum = num;
-      }
+function setActiveTab(targetTab) {
+  const tabBtns = document.querySelectorAll('.tab-btn');
+  tabBtns.forEach(b => {
+    const isSelected = b.getAttribute('data-tab') === targetTab;
+    b.classList.remove('bg-white', 'text-blue-950', 'text-blue-900', 'font-bold', 'shadow-md', 'ring-2', 'ring-amber-400', 'text-blue-200');
+    b.classList.add('bg-blue-900', 'text-white', 'border', 'border-blue-700', 'font-semibold');
+
+    if (isSelected) {
+      b.classList.remove('bg-blue-900', 'text-white', 'border', 'border-blue-700', 'font-semibold');
+      b.classList.add('bg-white', 'text-blue-950', 'border-white', 'font-bold', 'shadow-md');
+      b.style.backgroundColor = '#ffffff';
+      b.style.color = '#172554';
+    } else {
+      b.style.backgroundColor = '#1e3a8a';
+      b.style.color = '#ffffff';
     }
   });
-  return `PD${String(maxNum + 1).padStart(3, '0')}`;
+
+  ['students', 'attendance', 'tuition', 'exams', 'staff'].forEach(tabName => {
+    const section = document.getElementById(`tab-${tabName}`);
+    if (!section) return;
+    if (tabName === targetTab) {
+      section.classList.remove('hidden');
+    } else {
+      section.classList.add('hidden');
+    }
+  });
 }
 
 function setupTabs() {
   const tabBtns = document.querySelectorAll('.tab-btn');
   tabBtns.forEach(btn => {
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
       const targetTab = btn.getAttribute('data-tab');
-
-      tabBtns.forEach(b => {
-        b.classList.remove('bg-white', 'text-blue-900', 'font-bold');
-        b.classList.add('text-blue-200');
-      });
-      btn.classList.add('bg-white', 'text-blue-900', 'font-bold');
-      btn.classList.remove('text-blue-200');
-
-      ['students', 'attendance', 'tuition', 'exams', 'staff'].forEach(tabName => {
-        const section = document.getElementById(`tab-${tabName}`);
-        if (!section) return;
-        if (tabName === targetTab) {
-          section.classList.remove('hidden');
-        } else {
-          section.classList.add('hidden');
-        }
-      });
+      if (targetTab) {
+        setActiveTab(targetTab);
+      }
     });
   });
 
-  document.getElementById('logoutBtn').addEventListener('click', logoutUser);
+  setActiveTab('students');
+  document.getElementById('logoutBtn')?.addEventListener('click', logoutUser);
 }
 
 export async function loadStudents() {
@@ -538,7 +596,7 @@ export async function loadStudents() {
 
   refreshAttendanceStudents(allStudents);
   refreshTuitionStudents(allStudents);
-  if (hasFullAdminAccess) {
+  if (canAccessExamsTab) {
     refreshExamsStudents(allStudents);
   }
 }
@@ -568,7 +626,7 @@ function renderStudentsTable() {
 
   const tbody = document.getElementById('studentsTableBody');
   if (sortedFiltered.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="8" class="py-6 text-center text-slate-400">Không có võ sinh nào phù hợp với điều kiện lọc.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="9" class="py-6 text-center text-slate-400">Không có võ sinh nào phù hợp với điều kiện lọc.</td></tr>';
     return;
   }
 
@@ -577,10 +635,10 @@ function renderStudentsTable() {
     if (s.status === 'Bảo lưu') statusClass = 'bg-amber-100 text-amber-800';
     if (s.status === 'Nghỉ') statusClass = 'bg-slate-200 text-slate-700';
 
-    const phonesText = [
-      s.student_phone ? `HV: ${s.student_phone}` : null,
-      s.parent_phone ? `PH: ${s.parent_phone}` : null
-    ].filter(Boolean).join(' • ') || '-';
+    const phoneLines = [
+      s.parent_phone ? `<div><span class="font-semibold text-slate-700">PH:</span> ${s.parent_phone}</div>` : '',
+      s.student_phone ? `<div><span class="font-semibold text-slate-700">HV:</span> ${s.student_phone}</div>` : ''
+    ].filter(Boolean).join('') || '-';
 
     let actionButtons = '';
     if (hasFullAdminAccess) {
@@ -602,13 +660,14 @@ function renderStudentsTable() {
 
     return `
       <tr class="hover:bg-slate-50">
-        <td class="py-3 px-4 font-mono font-semibold text-blue-800">${s.student_code || '-'}</td>
-        <td class="py-3 px-4 font-semibold text-slate-900">${s.full_name}</td>
-        <td class="py-3 px-4 text-slate-600">${formatDateVN(s.dob)} (${s.gender})</td>
-        <td class="py-3 px-4 text-slate-600">${phonesText}</td>
-        <td class="py-3 px-4 font-medium text-blue-900">${s.current_belt}</td>
-        <td class="py-3 px-4 text-slate-600">${formatDateVN(s.join_date)}</td>
-        <td class="py-3 px-4">
+        <td class="py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${s.student_code || '-'}</td>
+        <td class="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${s.full_name}</td>
+        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${formatDateVN(s.dob)}</td>
+        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${s.gender || '-'}</td>
+        <td class="py-3 px-4 text-slate-600 whitespace-nowrap leading-snug">${phoneLines}</td>
+        <td class="py-3 px-4 font-medium text-blue-900 whitespace-nowrap">${s.current_belt}</td>
+        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${formatDateVN(s.join_date)}</td>
+        <td class="py-3 px-4 whitespace-nowrap">
           <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${statusClass}">${s.status}</span>
         </td>
         ${actionButtons}
@@ -627,7 +686,8 @@ function setupModalEvents() {
   document.getElementById('openAddModalBtn').addEventListener('click', () => {
     form.reset();
     document.getElementById('studentId').value = '';
-    document.getElementById('studentCode').value = generateNextStudentCode();
+    document.getElementById('studentCode').value = '';
+    document.getElementById('status').value = 'Đang tập';
     document.getElementById('modalTitle').textContent = 'Thêm Võ Sinh Mới';
     document.getElementById('joinDate').valueAsDate = new Date();
     modal.classList.remove('hidden');
@@ -643,17 +703,18 @@ function setupModalEvents() {
     const rawCode = document.getElementById('studentCode').value.trim().toUpperCase();
     const rawStudentPhone = document.getElementById('studentPhone').value.trim();
     const rawParentPhone = document.getElementById('parentPhone').value.trim();
+    const statusValue = id ? document.getElementById('status').value : 'Đang tập';
 
     const studentData = {
       student_code: rawCode ? rawCode : null,
-      full_name: formatPersonName(document.getElementById('fullName').value),
+      full_name: formatPersonName(document.getElementById('fullName').value).trim(),
       dob: document.getElementById('dob').value,
       gender: document.getElementById('gender').value,
       student_phone: rawStudentPhone ? rawStudentPhone : null,
       parent_phone: rawParentPhone ? rawParentPhone : null,
       join_date: document.getElementById('joinDate').value,
       current_belt: document.getElementById('currentBelt').value,
-      status: document.getElementById('status').value
+      status: statusValue
     };
 
     if (id && !hasFullAdminAccess) {
