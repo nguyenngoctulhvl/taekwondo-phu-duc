@@ -26,6 +26,18 @@ function getTodayVNString() {
   return `${y}-${m}-${d}`;
 }
 
+function formatTimeVN(isoStr) {
+  if (!isoStr) return '-';
+  const dt = new Date(isoStr);
+  if (Number.isNaN(dt.getTime())) return '-';
+  return new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).format(dt);
+}
+
 function getWeekdayVN(sessionDate) {
   if (!sessionDate) return -1;
   const match = String(sessionDate).match(/^(\d{4})-(\d{2})-(\d{2})/);
@@ -34,9 +46,38 @@ function getWeekdayVN(sessionDate) {
   return utcDate.getUTCDay(); // 0: CN, 1: T2, 2: T3, 3: T4, 4: T5, 5: T6, 6: T7
 }
 
+async function getCurrentMarkerName() {
+  const rawStaffSession = sessionStorage.getItem('phuduc_staff_session');
+  if (rawStaffSession) {
+    try {
+      const st = JSON.parse(rawStaffSession);
+      if (st?.full_name) return st.full_name;
+      if (st?.username) return st.username;
+    } catch (_) {}
+  }
+
+  const { data: { session } } = await supabase.auth.getSession();
+  const user = session?.user;
+  if (user) {
+    if (user.user_metadata?.full_name) return user.user_metadata.full_name;
+    if (user.email) {
+      const { data: staffRow } = await supabase
+        .from('staff')
+        .select('full_name')
+        .eq('login_email', user.email.toLowerCase())
+        .maybeSingle();
+      if (staffRow?.full_name) return staffRow.full_name;
+      return user.email.split('@')[0];
+    }
+  }
+
+  return hasFullAdminAccess ? 'HLV Trưởng' : 'HLV';
+}
+
 let hasFullAdminAccess = true;
 let activeStudents = [];
 let attendanceMap = new Map();
+let attendanceMetaMap = new Map();
 let savedAtMap = new Map();
 let activeOffReason = null;
 
@@ -76,28 +117,6 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
   dateInput.addEventListener('change', () => loadAttendanceByDate(dateInput.value));
   document.getElementById('attSearchInput').addEventListener('input', renderAttendanceTable);
 
-  document.getElementById('checkAllPresentBtn').addEventListener('click', async () => {
-    const sessionDate = document.getElementById('attendanceDate').value;
-    if (!canStaffOperateDate(sessionDate)) return;
-    const unlockedStudents = activeStudents.filter(s => !isStudentLocked(s.id, sessionDate));
-    if (unlockedStudents.length === 0) return;
-    activeOffReason = null;
-    unlockedStudents.forEach(s => attendanceMap.set(s.id, 'present'));
-    renderAttendanceTable();
-    await saveStudentsAttendance(unlockedStudents.map(s => s.id));
-  });
-
-  document.getElementById('clearAllPresentBtn').addEventListener('click', async () => {
-    const sessionDate = document.getElementById('attendanceDate').value;
-    if (!canStaffOperateDate(sessionDate)) return;
-    const unlockedStudents = activeStudents.filter(s => !isStudentLocked(s.id, sessionDate));
-    if (unlockedStudents.length === 0) return;
-    activeOffReason = null;
-    unlockedStudents.forEach(s => attendanceMap.set(s.id, 'absent'));
-    renderAttendanceTable();
-    await saveStudentsAttendance(unlockedStudents.map(s => s.id));
-  });
-
   document.querySelectorAll('.off-reason-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
       const sessionDate = document.getElementById('attendanceDate').value;
@@ -119,7 +138,10 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
     const unlockedStudents = activeStudents.filter(s => !isStudentLocked(s.id, sessionDate));
     if (unlockedStudents.length === 0) return;
     activeOffReason = null;
-    unlockedStudents.forEach(s => attendanceMap.delete(s.id));
+    unlockedStudents.forEach(s => {
+      attendanceMap.delete(s.id);
+      attendanceMetaMap.delete(s.id);
+    });
     renderAttendanceTable();
     await deleteStudentsAttendance(unlockedStudents.map(s => s.id));
   });
@@ -157,7 +179,7 @@ async function loadAttendanceByDate(sessionDate) {
 
   const { data, error } = await supabase
     .from('attendance')
-    .select('student_id, is_present, status, created_at')
+    .select('student_id, is_present, status, created_at, marked_by, marked_at')
     .eq('session_date', sessionDate);
 
   if (error) {
@@ -166,6 +188,7 @@ async function loadAttendanceByDate(sessionDate) {
   }
 
   attendanceMap.clear();
+  attendanceMetaMap.clear();
   savedAtMap.clear();
   activeOffReason = null;
 
@@ -173,6 +196,10 @@ async function loadAttendanceByDate(sessionDate) {
     data.forEach(row => {
       const st = row.status || (row.is_present ? 'present' : 'absent');
       attendanceMap.set(row.student_id, st);
+      attendanceMetaMap.set(row.student_id, {
+        markedBy: row.marked_by || '',
+        markedAt: row.marked_at || row.created_at || ''
+      });
       if (row.created_at) {
         savedAtMap.set(row.student_id, new Date(row.created_at).getTime());
       }
@@ -209,14 +236,12 @@ function updateOffReasonButtonsStyle(sessionDate) {
     }
   });
 
-  ['checkAllPresentBtn', 'clearAllPresentBtn', 'cancelClubOffBtn'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) {
-      el.disabled = allLocked;
-      el.classList.toggle('opacity-50', allLocked);
-      el.classList.toggle('cursor-not-allowed', allLocked);
-    }
-  });
+  const cancelBtn = document.getElementById('cancelClubOffBtn');
+  if (cancelBtn) {
+    cancelBtn.disabled = allLocked;
+    cancelBtn.classList.toggle('opacity-50', allLocked);
+    cancelBtn.classList.toggle('cursor-not-allowed', allLocked);
+  }
 
   const lockNotice = document.getElementById('attendanceLockNotice');
   if (lockNotice) {
@@ -264,13 +289,15 @@ function renderAttendanceTable() {
     (s.student_code || '').toLowerCase().includes(keyword)
   );
 
+  const colSpanCount = hasFullAdminAccess ? 8 : 6;
   if (filtered.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Không có võ sinh đang tập nào phù hợp.</td></tr>';
+    tbody.innerHTML = `<tr><td colspan="${colSpanCount}" class="py-6 text-center text-slate-400">Không có võ sinh đang tập nào phù hợp.</td></tr>`;
     return;
   }
 
   tbody.innerHTML = filtered.map(s => {
     const st = attendanceMap.get(s.id);
+    const meta = attendanceMetaMap.get(s.id);
     const isPresent = st === 'present';
     const isAbsent = st === 'absent';
     const rowLocked = Boolean(activeOffReason) || isStudentLocked(s.id, sessionDate);
@@ -301,41 +328,76 @@ function renderAttendanceTable() {
     } else if (isAbsent) {
       absentCellButton = `<button
            type="button"
-           onclick="window.setAttendanceStatus('${s.id}', 'absent')"
-           title="Đang đánh dấu Vắng"
+           onclick="window.onAbsentButtonClick('${s.id}', true)"
+           title="${hasFullAdminAccess ? 'Bỏ đánh dấu Vắng (về Chưa điểm danh)' : 'Đang đánh dấu Vắng'}"
            class="w-5 h-5 inline-flex items-center justify-center rounded border border-red-600 bg-red-600 text-white hover:bg-red-700 cursor-pointer"
          >${renderBoldCrossIcon('text-white')}</button>`;
     } else {
       absentCellButton = `<button
            type="button"
-           onclick="window.setAttendanceStatus('${s.id}', 'absent')"
+           onclick="window.onAbsentButtonClick('${s.id}', false)"
            title="Đánh dấu Vắng"
            class="w-5 h-5 inline-flex items-center justify-center rounded border border-slate-300 bg-white text-transparent hover:border-red-500 cursor-pointer"
          >${renderBoldCrossIcon('text-transparent')}</button>`;
     }
 
+    const adminAuditCells = hasFullAdminAccess
+      ? `
+        <td class="py-3 px-4 text-slate-700 font-medium whitespace-nowrap">${st && meta?.markedBy ? meta.markedBy : '-'}</td>
+        <td class="py-3 px-4 font-mono text-xs text-slate-600 whitespace-nowrap">${st && meta?.markedAt ? formatTimeVN(meta.markedAt) : '-'}</td>
+      `
+      : '';
+
     return `
       <tr class="hover:bg-slate-50 ${rowLocked ? '' : 'cursor-pointer'}" onclick="window.toggleAttendanceRow('${s.id}')">
-        <td class="py-3 px-4 text-center" onclick="event.stopPropagation()">
+        <td class="py-3 px-4 text-center whitespace-nowrap" onclick="event.stopPropagation()">
           <input 
             type="checkbox" 
             ${isPresent ? 'checked' : ''} 
             ${rowLocked ? 'disabled' : ''}
-            onchange="window.setAttendanceStatus('${s.id}', this.checked ? 'present' : 'absent')"
+            onchange="window.onPresentCheckboxChange('${s.id}', this.checked)"
             class="w-5 h-5 accent-emerald-600 rounded cursor-pointer ${rowLocked ? 'opacity-60 cursor-not-allowed' : ''}"
           >
         </td>
-        <td class="py-3 px-4 text-center" onclick="event.stopPropagation()">
+        <td class="py-3 px-4 text-center whitespace-nowrap" onclick="event.stopPropagation()">
           ${absentCellButton}
         </td>
-        <td class="py-3 px-4 font-mono font-semibold text-blue-800">${s.student_code || '-'}</td>
-        <td class="py-3 px-4 font-semibold text-slate-900">${s.full_name}</td>
-        <td class="py-3 px-4 text-slate-600">${s.current_belt}</td>
-        <td class="py-3 px-4">${statusBadge}</td>
+        <td class="py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${s.student_code || '-'}</td>
+        <td class="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${s.full_name}</td>
+        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${s.current_belt}</td>
+        <td class="py-3 px-4 whitespace-nowrap">${statusBadge}</td>
+        ${adminAuditCells}
       </tr>
     `;
   }).join('');
 }
+
+window.clearStudentAttendance = async (studentId) => {
+  const sessionDate = document.getElementById('attendanceDate')?.value;
+  if (!hasFullAdminAccess || !sessionDate || activeOffReason || isStudentLocked(studentId, sessionDate)) {
+    return;
+  }
+  attendanceMap.delete(studentId);
+  attendanceMetaMap.delete(studentId);
+  renderAttendanceTable();
+  await deleteStudentsAttendance([studentId]);
+};
+
+window.onPresentCheckboxChange = async (studentId, isChecked) => {
+  if (!isChecked && hasFullAdminAccess) {
+    await window.clearStudentAttendance(studentId);
+    return;
+  }
+  await window.setAttendanceStatus(studentId, isChecked ? 'present' : 'absent');
+};
+
+window.onAbsentButtonClick = async (studentId, currentlyAbsent) => {
+  if (currentlyAbsent && hasFullAdminAccess) {
+    await window.clearStudentAttendance(studentId);
+    return;
+  }
+  await window.setAttendanceStatus(studentId, 'absent');
+};
 
 window.setAttendanceStatus = async (studentId, nextStatus) => {
   const sessionDate = document.getElementById('attendanceDate').value;
@@ -349,8 +411,15 @@ window.toggleAttendanceRow = async (studentId) => {
   const sessionDate = document.getElementById('attendanceDate').value;
   if (activeOffReason || isStudentLocked(studentId, sessionDate)) return;
   const current = attendanceMap.get(studentId);
-  const nextStatus = current === 'present' ? 'absent' : 'present';
-  await window.setAttendanceStatus(studentId, nextStatus);
+  if (!current) {
+    await window.setAttendanceStatus(studentId, 'present');
+  } else if (current === 'present') {
+    await window.setAttendanceStatus(studentId, 'absent');
+  } else if (current === 'absent' && hasFullAdminAccess) {
+    await window.clearStudentAttendance(studentId);
+  } else {
+    await window.setAttendanceStatus(studentId, 'present');
+  }
 };
 
 async function saveStudentsAttendance(studentIds) {
@@ -361,6 +430,9 @@ async function saveStudentsAttendance(studentIds) {
   if (validIds.length === 0) return;
 
   const nowMs = Date.now();
+  const nowIso = new Date(nowMs).toISOString();
+  const markerName = await getCurrentMarkerName();
+
   const payload = validIds.map(id => {
     const st = activeOffReason ? activeOffReason : (attendanceMap.get(id) || 'absent');
     const existingSavedMs = savedAtMap.get(id);
@@ -369,7 +441,9 @@ async function saveStudentsAttendance(studentIds) {
       session_date: sessionDate,
       is_present: st === 'present',
       status: st,
-      created_at: existingSavedMs ? new Date(existingSavedMs).toISOString() : new Date(nowMs).toISOString()
+      marked_by: markerName,
+      marked_at: nowIso,
+      created_at: existingSavedMs ? new Date(existingSavedMs).toISOString() : nowIso
     };
   });
 
@@ -386,6 +460,10 @@ async function saveStudentsAttendance(studentIds) {
     if (!savedAtMap.has(id)) {
       savedAtMap.set(id, nowMs);
     }
+    attendanceMetaMap.set(id, {
+      markedBy: markerName,
+      markedAt: nowIso
+    });
   });
 
   renderAttendanceTable();
@@ -409,6 +487,9 @@ async function deleteStudentsAttendance(studentIds) {
     return;
   }
 
-  validIds.forEach(id => savedAtMap.delete(id));
+  validIds.forEach(id => {
+    savedAtMap.delete(id);
+    attendanceMetaMap.delete(id);
+  });
   renderAttendanceTable();
 }
