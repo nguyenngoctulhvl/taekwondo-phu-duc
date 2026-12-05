@@ -121,8 +121,9 @@
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
-                <th class="py-3 px-4">Mã HV</th>
-                <th class="py-3 px-4">Họ và tên</th>
+                <th class="py-3 px-4 sm:hidden">Mã HV / Võ sinh</th>
+                <th class="hidden sm:table-cell py-3 px-4">Mã HV</th>
+                <th class="hidden sm:table-cell py-3 px-4">Họ và tên</th>
                 <th class="py-3 px-4">Ngày sinh</th>
                 <th class="py-3 px-4">Giới tính</th>
                 <th class="py-3 px-4">SĐT Phụ huynh / Học viên</th>
@@ -194,8 +195,9 @@
               <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
                 <th class="py-3 px-4 w-24 text-center">Có mặt</th>
                 <th class="py-3 px-4 w-24 text-center">Vắng</th>
-                <th class="py-3 px-4">Mã HV</th>
-                <th class="py-3 px-4">Họ và tên</th>
+                <th class="py-3 px-4 sm:hidden">Mã HV / Võ sinh</th>
+                <th class="hidden sm:table-cell py-3 px-4">Mã HV</th>
+                <th class="hidden sm:table-cell py-3 px-4">Họ và tên</th>
                 <th class="py-3 px-4">Cấp đai</th>
                 <th class="py-3 px-4">Trạng thái buổi tập</th>
                 <th class="py-3 px-4 admin-only">Người điểm danh</th>
@@ -258,8 +260,9 @@
             <thead>
               <tr class="bg-slate-100 border-b border-slate-200 text-xs uppercase text-slate-600">
                 <th class="py-3 px-4 w-24 text-center">Đã đóng</th>
-                <th class="py-3 px-4">Mã HV</th>
-                <th class="py-3 px-4">Họ và tên</th>
+                <th class="py-3 px-4 sm:hidden">Mã HV / Võ sinh</th>
+                <th class="hidden sm:table-cell py-3 px-4">Mã HV</th>
+                <th class="hidden sm:table-cell py-3 px-4">Họ và tên</th>
                 <th class="py-3 px-4">Ngày sinh</th>
                 <th class="py-3 px-4">Cấp đai</th>
                 <th class="py-3 px-4">Trạng thái học phí</th>
@@ -434,6 +437,11 @@
           </div>
         </div>
 
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Địa chỉ</label>
+          <input type="text" id="address" placeholder="Không bắt buộc" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm">
+        </div>
+
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Ngày nhập học *</label>
@@ -443,10 +451,10 @@
             <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Cấp đai hiện tại *</label>
             <select id="currentBelt" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white"></select>
           </div>
-          <div class="hidden">
+          <div id="statusFieldGroup" class="hidden sm:col-span-2">
             <label class="block text-xs font-semibold uppercase text-slate-600 mb-1">Trạng thái *</label>
             <select id="status" class="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-white">
-              <option value="Đang tập" selected>Đang tập</option>
+              <option value="Đang tập">Đang tập</option>
               <option value="Bảo lưu">Bảo lưu</option>
               <option value="Nghỉ">Nghỉ</option>
             </select>
