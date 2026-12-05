@@ -3,6 +3,19 @@ import { supabase, formatDateVN, sortByBeltLevel } from './config.js';
 
 const TWO_MINUTES_MS = 2 * 60 * 1000;
 
+function renderMobileCombinedStudentCells(studentCode, fullName) {
+  const codeText = String(studentCode || '').trim() || '-';
+  const nameText = String(fullName || '').trim() || '-';
+  return `
+    <td class="py-3 px-4 whitespace-nowrap sm:hidden">
+      <div class="font-mono text-xs font-semibold text-blue-800">${codeText}</div>
+      <div class="font-semibold text-slate-900">${nameText}</div>
+    </td>
+    <td class="hidden sm:table-cell py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${codeText}</td>
+    <td class="hidden sm:table-cell py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${nameText}</td>
+  `;
+}
+
 function getCurrentMonthVN() {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -200,8 +213,7 @@ function renderTuitionTable() {
     return `
       <tr class="hover:bg-slate-50">
         ${checkboxCell}
-        <td class="py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${s.student_code || '-'}</td>
-        <td class="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${s.full_name}</td>
+        ${renderMobileCombinedStudentCells(s.student_code, s.full_name)}
         <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${formatDateVN(s.dob)}</td>
         <td class="py-3 px-4 font-medium text-blue-900 whitespace-nowrap">${s.current_belt || '-'}</td>
         <td class="py-3 px-4 whitespace-nowrap">${statusBadge}</td>

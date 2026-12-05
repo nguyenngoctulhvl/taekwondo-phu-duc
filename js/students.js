@@ -46,6 +46,60 @@ function formatPersonName(rawName) {
   return hasTrailingSpace ? `${formatted} ` : formatted;
 }
 
+async function resolveCurrentUserFullName(user, role) {
+  const rawStaffSession = sessionStorage.getItem('phuduc_staff_session');
+  if (rawStaffSession) {
+    try {
+      const st = JSON.parse(rawStaffSession);
+      const sessionName = formatPersonName(st?.full_name || st?.name || '').trim();
+      if (sessionName) return sessionName;
+    } catch (_) {}
+  }
+
+  if (user?.user_metadata?.full_name) {
+    const metaName = formatPersonName(user.user_metadata.full_name).trim();
+    if (metaName) return metaName;
+  }
+
+  if (user?.email) {
+    const { data: staffByEmail } = await supabase
+      .from('staff')
+      .select('full_name')
+      .eq('login_email', user.email.toLowerCase())
+      .maybeSingle();
+    if (staffByEmail?.full_name) {
+      return formatPersonName(staffByEmail.full_name).trim();
+    }
+  }
+
+  if (role === 'admin') {
+    const { data: adminStaff } = await supabase
+      .from('staff')
+      .select('full_name')
+      .ilike('position', 'hlv trưởng')
+      .limit(1)
+      .maybeSingle();
+    if (adminStaff?.full_name) {
+      return formatPersonName(adminStaff.full_name).trim();
+    }
+  }
+
+  return '';
+}
+
+function renderMobileCombinedStudentCells(studentCode, fullName) {
+  const codeText = String(studentCode || '').trim() || '-';
+  const nameText = String(fullName || '').trim() || '-';
+  return `
+    <td class="py-3 px-4 whitespace-nowrap sm:hidden">
+      <div class="font-mono text-xs font-semibold text-blue-800">${codeText}</div>
+      <div class="font-semibold text-slate-900">${nameText}</div>
+    </td>
+    <td class="hidden sm:table-cell py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${codeText}</td>
+    <td class="hidden sm:table-cell py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${nameText}</td>
+  `;
+}
+
 function attachLiveNameFormatter(inputEl) {
   if (!inputEl || inputEl.dataset.nameFormatterBound === 'true') return;
   inputEl.dataset.nameFormatterBound = 'true';
@@ -459,15 +513,19 @@ async function initAdminPage() {
   if (mustChange) return;
 
   currentUserPosition = await resolveCurrentUserPosition(authInfo.user, currentUserRole);
+  const currentFullName = await resolveCurrentUserFullName(authInfo.user, currentUserRole);
   const normPos = normalizePositionText(currentUserPosition);
 
   hasFullAdminAccess = currentUserRole === 'admin' || normPos === 'hlv trưởng';
   isViceCoachAddOnly = !hasFullAdminAccess && normPos === 'hlv phó';
   canAccessExamsTab = hasFullAdminAccess || isViceCoachAddOnly;
 
+  const positionLabel = currentUserPosition || (isViceCoachAddOnly ? 'HLV Phó' : 'HLV');
   const roleBadge = document.getElementById('roleBadge');
   if (roleBadge) {
-    roleBadge.textContent = currentUserPosition || (isViceCoachAddOnly ? 'HLV Phó' : 'HLV');
+    roleBadge.textContent = currentFullName
+      ? `${positionLabel} • ${currentFullName}`
+      : positionLabel;
   }
 
   document.querySelectorAll('.admin-only').forEach(el => {
@@ -494,7 +552,7 @@ async function initAdminPage() {
   setupExcelEvents();
   await loadStudents();
 
-  await initAttendanceModule(allStudents, hasFullAdminAccess);
+  await initAttendanceModule(allStudents, hasFullAdminAccess, currentUserPosition);
   await initTuitionModule(allStudents, hasFullAdminAccess);
 
   if (canAccessExamsTab) {
@@ -660,8 +718,7 @@ function renderStudentsTable() {
 
     return `
       <tr class="hover:bg-slate-50">
-        <td class="py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${s.student_code || '-'}</td>
-        <td class="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${s.full_name}</td>
+        ${renderMobileCombinedStudentCells(s.student_code, s.full_name)}
         <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${formatDateVN(s.dob)}</td>
         <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${s.gender || '-'}</td>
         <td class="py-3 px-4 text-slate-600 whitespace-nowrap leading-snug">${phoneLines}</td>
@@ -679,6 +736,16 @@ function renderStudentsTable() {
 document.getElementById('filterSearch').addEventListener('input', renderStudentsTable);
 document.getElementById('filterStatus').addEventListener('change', renderStudentsTable);
 
+function setStudentStatusFieldVisible(visible) {
+  const statusGroup = document.getElementById('statusFieldGroup');
+  if (!statusGroup) return;
+  if (visible) {
+    statusGroup.classList.remove('hidden');
+  } else {
+    statusGroup.classList.add('hidden');
+  }
+}
+
 function setupModalEvents() {
   const modal = document.getElementById('studentModal');
   const form = document.getElementById('studentForm');
@@ -687,7 +754,9 @@ function setupModalEvents() {
     form.reset();
     document.getElementById('studentId').value = '';
     document.getElementById('studentCode').value = '';
+    document.getElementById('address').value = '';
     document.getElementById('status').value = 'Đang tập';
+    setStudentStatusFieldVisible(false);
     document.getElementById('modalTitle').textContent = 'Thêm Võ Sinh Mới';
     document.getElementById('joinDate').valueAsDate = new Date();
     modal.classList.remove('hidden');
@@ -703,6 +772,7 @@ function setupModalEvents() {
     const rawCode = document.getElementById('studentCode').value.trim().toUpperCase();
     const rawStudentPhone = document.getElementById('studentPhone').value.trim();
     const rawParentPhone = document.getElementById('parentPhone').value.trim();
+    const rawAddress = document.getElementById('address').value.trim();
     const statusValue = id ? document.getElementById('status').value : 'Đang tập';
 
     const studentData = {
@@ -712,6 +782,7 @@ function setupModalEvents() {
       gender: document.getElementById('gender').value,
       student_phone: rawStudentPhone ? rawStudentPhone : null,
       parent_phone: rawParentPhone ? rawParentPhone : null,
+      address: rawAddress ? rawAddress : null,
       join_date: document.getElementById('joinDate').value,
       current_belt: document.getElementById('currentBelt').value,
       status: statusValue
@@ -767,10 +838,12 @@ window.editStudent = (id) => {
   document.getElementById('gender').value = s.gender;
   document.getElementById('studentPhone').value = s.student_phone || '';
   document.getElementById('parentPhone').value = s.parent_phone || '';
+  document.getElementById('address').value = s.address || '';
   document.getElementById('joinDate').value = s.join_date;
   document.getElementById('currentBelt').value = s.current_belt;
-  document.getElementById('status').value = s.status;
+  document.getElementById('status').value = s.status || 'Đang tập';
 
+  setStudentStatusFieldVisible(true);
   document.getElementById('modalTitle').textContent = 'Cập Nhật Hồ Sơ Võ Sinh';
   document.getElementById('studentModal').classList.remove('hidden');
 };

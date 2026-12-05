@@ -4,12 +4,48 @@ import { supabase, sortByBeltLevel } from './config.js';
 const OFF_REASONS = new Set(['rain', 'holiday', 'club_off']);
 const ALLOWED_TRAINING_DAYS = new Set([1, 3, 5]); // 1: Thứ 2, 3: Thứ 4, 5: Thứ 6
 const TWO_MINUTES_MS = 2 * 60 * 1000;
+const TIME_WINDOW_START_MINUTES = 18 * 60; // 18:00
+const TIME_WINDOW_END_MINUTES = 20 * 60 + 30; // 20:30
+const TIME_RESTRICTED_POSITIONS = new Set(['hlv phó', 'phụ tá']);
 
 function getOffReasonLabel(status) {
   if (status === 'rain') return 'Mưa';
   if (status === 'holiday') return 'Lễ';
   if (status === 'club_off') return 'CLB nghỉ';
   return '';
+}
+
+function renderMobileCombinedStudentCells(studentCode, fullName) {
+  const codeText = String(studentCode || '').trim() || '-';
+  const nameText = String(fullName || '').trim() || '-';
+  return `
+    <td class="py-3 px-4 whitespace-nowrap sm:hidden">
+      <div class="font-mono text-xs font-semibold text-blue-800">${codeText}</div>
+      <div class="font-semibold text-slate-900">${nameText}</div>
+    </td>
+    <td class="hidden sm:table-cell py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${codeText}</td>
+    <td class="hidden sm:table-cell py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${nameText}</td>
+  `;
+}
+
+function normalizePositionName(pos) {
+  return String(pos || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function getCurrentMinutesVN() {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false
+  }).formatToParts(new Date());
+
+  const hour = Number(parts.find(p => p.type === 'hour')?.value ?? -1);
+  const minute = Number(parts.find(p => p.type === 'minute')?.value ?? -1);
+  if (Number.isNaN(hour) || Number.isNaN(minute) || hour < 0 || minute < 0) {
+    return -1;
+  }
+  return hour * 60 + minute;
 }
 
 function getTodayVNString() {
@@ -75,15 +111,25 @@ async function getCurrentMarkerName() {
 }
 
 let hasFullAdminAccess = true;
+let currentPositionNormalized = '';
 let activeStudents = [];
 let attendanceMap = new Map();
 let attendanceMetaMap = new Map();
 let savedAtMap = new Map();
 let activeOffReason = null;
 
+function isWithinAttendanceTimeWindow() {
+  if (hasFullAdminAccess) return true;
+  if (!TIME_RESTRICTED_POSITIONS.has(currentPositionNormalized)) return true;
+  const currentMinutes = getCurrentMinutesVN();
+  if (currentMinutes < 0) return false;
+  return currentMinutes >= TIME_WINDOW_START_MINUTES && currentMinutes <= TIME_WINDOW_END_MINUTES;
+}
+
 function canStaffOperateDate(sessionDate) {
   if (hasFullAdminAccess) return Boolean(sessionDate);
   if (!sessionDate) return false;
+  if (!isWithinAttendanceTimeWindow()) return false;
   const todayStr = getTodayVNString();
   if (sessionDate !== todayStr) return false;
   const dayOfWeek = getWeekdayVN(sessionDate);
@@ -99,8 +145,9 @@ function renderBoldCrossIcon(strokeColorClass = 'text-white') {
   `;
 }
 
-export async function initAttendanceModule(studentsList, fullAdmin = true) {
+export async function initAttendanceModule(studentsList, fullAdmin = true, userPosition = '') {
   hasFullAdminAccess = fullAdmin;
+  currentPositionNormalized = normalizePositionName(userPosition);
   activeStudents = sortByBeltLevel(
     (studentsList || []).filter(s => s.status === 'Đang tập'),
     s => s.current_belt
@@ -250,11 +297,17 @@ function updateOffReasonButtonsStyle(sessionDate) {
   const lockNotice = document.getElementById('attendanceLockNotice');
   if (lockNotice) {
     if (!hasFullAdminAccess && !dateAllowed) {
+      const inTimeWindow = isWithinAttendanceTimeWindow();
       const dayOfWeek = getWeekdayVN(sessionDate);
       const isTrainingDay = ALLOWED_TRAINING_DAYS.has(dayOfWeek);
-      lockNotice.textContent = isTrainingDay
-        ? 'Tài khoản cấp dưới chỉ được điểm danh vào đúng ngày hôm nay (Thứ 2, Thứ 4, Thứ 6).'
-        : 'Hôm nay không phải lịch tập Thứ 2, Thứ 4, Thứ 6 — tài khoản cấp dưới đang ở chế độ chỉ xem.';
+
+      if (TIME_RESTRICTED_POSITIONS.has(currentPositionNormalized) && !inTimeWindow) {
+        lockNotice.textContent = 'Tài khoản của bạn chỉ được điểm danh trong thời gian tập luyện (hiện đang ngoài khung giờ - chế độ chỉ xem)';
+      } else if (isTrainingDay) {
+        lockNotice.textContent = 'Tài khoản cấp dưới chỉ được điểm danh vào đúng ngày hôm nay (Thứ 2, Thứ 4, Thứ 6).';
+      } else {
+        lockNotice.textContent = 'Hôm nay không phải lịch tập Thứ 2, Thứ 4, Thứ 6 — tài khoản cấp dưới đang ở chế độ chỉ xem.';
+      }
       lockNotice.classList.remove('hidden');
     } else {
       lockNotice.classList.add('hidden');
@@ -373,8 +426,7 @@ function renderAttendanceTable() {
         <td class="py-3 px-4 text-center whitespace-nowrap" onclick="event.stopPropagation()">
           ${absentCellButton}
         </td>
-        <td class="py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${s.student_code || '-'}</td>
-        <td class="py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${s.full_name}</td>
+        ${renderMobileCombinedStudentCells(s.student_code, s.full_name)}
         <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${s.current_belt}</td>
         <td class="py-3 px-4 whitespace-nowrap">${statusBadge}</td>
         ${adminAuditCells}
