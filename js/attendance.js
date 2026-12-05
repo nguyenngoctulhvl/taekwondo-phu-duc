@@ -112,14 +112,16 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
   }
 
   const dateInput = document.getElementById('attendanceDate');
-  dateInput.value = getTodayVNString();
+  if (dateInput) {
+    dateInput.value = getTodayVNString();
+    dateInput.addEventListener('change', () => loadAttendanceByDate(dateInput.value));
+  }
 
-  dateInput.addEventListener('change', () => loadAttendanceByDate(dateInput.value));
-  document.getElementById('attSearchInput').addEventListener('input', renderAttendanceTable);
+  document.getElementById('attSearchInput')?.addEventListener('input', renderAttendanceTable);
 
   document.querySelectorAll('.off-reason-btn').forEach(btn => {
     btn.addEventListener('click', async () => {
-      const sessionDate = document.getElementById('attendanceDate').value;
+      const sessionDate = document.getElementById('attendanceDate')?.value || '';
       if (!canStaffOperateDate(sessionDate)) return;
       const unlockedStudents = activeStudents.filter(s => !isStudentLocked(s.id, sessionDate));
       if (unlockedStudents.length === 0) return;
@@ -132,8 +134,8 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
     });
   });
 
-  document.getElementById('cancelClubOffBtn').addEventListener('click', async () => {
-    const sessionDate = document.getElementById('attendanceDate').value;
+  document.getElementById('cancelClubOffBtn')?.addEventListener('click', async () => {
+    const sessionDate = document.getElementById('attendanceDate')?.value || '';
     if (!canStaffOperateDate(sessionDate)) return;
     const unlockedStudents = activeStudents.filter(s => !isStudentLocked(s.id, sessionDate));
     if (unlockedStudents.length === 0) return;
@@ -146,7 +148,9 @@ export async function initAttendanceModule(studentsList, fullAdmin = true) {
     await deleteStudentsAttendance(unlockedStudents.map(s => s.id));
   });
 
-  await loadAttendanceByDate(dateInput.value);
+  if (dateInput?.value) {
+    await loadAttendanceByDate(dateInput.value);
+  }
 
   setInterval(() => {
     if (!hasFullAdminAccess) {
@@ -260,18 +264,22 @@ function updateOffReasonButtonsStyle(sessionDate) {
 
 function renderAttendanceTable() {
   const sessionDate = document.getElementById('attendanceDate')?.value || '';
-  const keyword = document.getElementById('attSearchInput').value.toLowerCase().trim();
+  const keyword = (document.getElementById('attSearchInput')?.value || '').toLowerCase().trim();
   const tbody = document.getElementById('attendanceTableBody');
   const clubOffBanner = document.getElementById('clubOffBanner');
   const clubOffReasonText = document.getElementById('clubOffReasonText');
 
+  if (!tbody) return;
+
   updateOffReasonButtonsStyle(sessionDate);
 
-  if (activeOffReason) {
-    clubOffReasonText.textContent = getOffReasonLabel(activeOffReason);
-    clubOffBanner.classList.remove('hidden');
-  } else {
-    clubOffBanner.classList.add('hidden');
+  if (clubOffBanner && clubOffReasonText) {
+    if (activeOffReason) {
+      clubOffReasonText.textContent = getOffReasonLabel(activeOffReason);
+      clubOffBanner.classList.remove('hidden');
+    } else {
+      clubOffBanner.classList.add('hidden');
+    }
   }
 
   let presentCount = 0;
@@ -281,8 +289,11 @@ function renderAttendanceTable() {
     if (st === 'present') presentCount++;
     else if (st === 'absent') absentCount++;
   });
-  document.getElementById('attPresentCount').textContent = presentCount;
-  document.getElementById('attAbsentCount').textContent = absentCount;
+
+  const presentEl = document.getElementById('attPresentCount');
+  const absentEl = document.getElementById('attAbsentCount');
+  if (presentEl) presentEl.textContent = presentCount;
+  if (absentEl) absentEl.textContent = absentCount;
 
   const filtered = activeStudents.filter(s =>
     (s.full_name || '').toLowerCase().includes(keyword) ||
@@ -400,7 +411,7 @@ window.onAbsentButtonClick = async (studentId, currentlyAbsent) => {
 };
 
 window.setAttendanceStatus = async (studentId, nextStatus) => {
-  const sessionDate = document.getElementById('attendanceDate').value;
+  const sessionDate = document.getElementById('attendanceDate')?.value || '';
   if (activeOffReason || isStudentLocked(studentId, sessionDate)) return;
   attendanceMap.set(studentId, nextStatus);
   renderAttendanceTable();
@@ -408,7 +419,7 @@ window.setAttendanceStatus = async (studentId, nextStatus) => {
 };
 
 window.toggleAttendanceRow = async (studentId) => {
-  const sessionDate = document.getElementById('attendanceDate').value;
+  const sessionDate = document.getElementById('attendanceDate')?.value || '';
   if (activeOffReason || isStudentLocked(studentId, sessionDate)) return;
   const current = attendanceMap.get(studentId);
   if (!current) {
@@ -423,7 +434,7 @@ window.toggleAttendanceRow = async (studentId) => {
 };
 
 async function saveStudentsAttendance(studentIds) {
-  const sessionDate = document.getElementById('attendanceDate').value;
+  const sessionDate = document.getElementById('attendanceDate')?.value || '';
   if (!sessionDate || !canStaffOperateDate(sessionDate) || !studentIds || studentIds.length === 0) return;
 
   const validIds = studentIds.filter(id => !isStudentLocked(id, sessionDate));
@@ -470,7 +481,7 @@ async function saveStudentsAttendance(studentIds) {
 }
 
 async function deleteStudentsAttendance(studentIds) {
-  const sessionDate = document.getElementById('attendanceDate').value;
+  const sessionDate = document.getElementById('attendanceDate')?.value || '';
   if (!sessionDate || !canStaffOperateDate(sessionDate) || !studentIds || studentIds.length === 0) return;
 
   const validIds = studentIds.filter(id => !isStudentLocked(id, sessionDate));
