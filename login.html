@@ -39,13 +39,32 @@
         <label for="passwordInput" class="block text-xs font-semibold uppercase text-slate-600 mb-1">
           Mật khẩu
         </label>
-        <input
-          type="password"
-          id="passwordInput"
-          required
-          placeholder="Nhập mật khẩu"
-          class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
-        >
+        <div class="relative">
+          <input
+            type="password"
+            id="passwordInput"
+            required
+            placeholder="Nhập mật khẩu"
+            class="w-full px-3.5 py-2.5 pr-11 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-600"
+          >
+          <button
+            type="button"
+            id="togglePasswordBtn"
+            title="Hiện / Ẩn mật khẩu"
+            aria-label="Hiện / Ẩn mật khẩu"
+            class="absolute inset-y-0 right-0 px-3 flex items-center text-slate-400 hover:text-slate-700"
+          >
+            <svg id="eyeOpenIcon" class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <svg id="eyeClosedIcon" class="w-4 h-4 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94"></path>
+              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19"></path>
+              <line x1="1" y1="1" x2="23" y2="23"></line>
+            </svg>
+          </button>
+        </div>
       </div>
 
       <button
@@ -63,6 +82,22 @@
       </a>
     </div>
   </div>
+
+  <script>
+    const togglePasswordBtn = document.getElementById('togglePasswordBtn');
+    const passwordInputEl = document.getElementById('passwordInput');
+    const eyeOpenIcon = document.getElementById('eyeOpenIcon');
+    const eyeClosedIcon = document.getElementById('eyeClosedIcon');
+
+    if (togglePasswordBtn && passwordInputEl) {
+      togglePasswordBtn.addEventListener('click', () => {
+        const isPassword = passwordInputEl.type === 'password';
+        passwordInputEl.type = isPassword ? 'text' : 'password';
+        eyeOpenIcon?.classList.toggle('hidden', isPassword);
+        eyeClosedIcon?.classList.toggle('hidden', !isPassword);
+      });
+    }
+  </script>
 
   <script type="module">
     import { supabase } from './js/config.js';
