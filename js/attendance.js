@@ -136,6 +136,15 @@ function canStaffOperateDate(sessionDate) {
   return ALLOWED_TRAINING_DAYS.has(dayOfWeek);
 }
 
+function canClearStudentAttendance(studentId, sessionDate) {
+  if (!sessionDate || activeOffReason || isStudentLocked(studentId, sessionDate)) {
+    return false;
+  }
+  if (hasFullAdminAccess) return true;
+  // HLV Phó được bỏ chọn điểm danh trong vòng 2 phút khi nhấn nhầm (trong khung giờ quy định)
+  return currentPositionNormalized === 'hlv phó';
+}
+
 function renderBoldCrossIcon(strokeColorClass = 'text-white') {
   return `
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" class="w-3.5 h-3.5 ${strokeColorClass}" aria-hidden="true">
@@ -365,6 +374,7 @@ function renderAttendanceTable() {
     const isPresent = st === 'present';
     const isAbsent = st === 'absent';
     const rowLocked = Boolean(activeOffReason) || isStudentLocked(s.id, sessionDate);
+    const allowClear = canClearStudentAttendance(s.id, sessionDate);
 
     let statusBadge = '<span class="text-slate-400 font-medium">Chưa điểm danh</span>';
     if (isPresent) {
@@ -393,7 +403,7 @@ function renderAttendanceTable() {
       absentCellButton = `<button
            type="button"
            onclick="window.onAbsentButtonClick('${s.id}', true)"
-           title="${hasFullAdminAccess ? 'Bỏ đánh dấu Vắng (về Chưa điểm danh)' : 'Đang đánh dấu Vắng'}"
+           title="${allowClear ? 'Bỏ đánh dấu Vắng (về Chưa điểm danh)' : 'Đang đánh dấu Vắng'}"
            class="w-5 h-5 inline-flex items-center justify-center rounded border border-red-600 bg-red-600 text-white hover:bg-red-700 cursor-pointer"
          >${renderBoldCrossIcon('text-white')}</button>`;
     } else {
@@ -420,6 +430,7 @@ function renderAttendanceTable() {
             ${isPresent ? 'checked' : ''} 
             ${rowLocked ? 'disabled' : ''}
             onchange="window.onPresentCheckboxChange('${s.id}', this.checked)"
+            title="${isPresent && allowClear ? 'Bỏ tích để hủy điểm danh (về Chưa điểm danh)' : 'Đánh dấu Có mặt'}"
             class="w-5 h-5 accent-emerald-600 rounded cursor-pointer ${rowLocked ? 'opacity-60 cursor-not-allowed' : ''}"
           >
         </td>
@@ -437,7 +448,7 @@ function renderAttendanceTable() {
 
 window.clearStudentAttendance = async (studentId) => {
   const sessionDate = document.getElementById('attendanceDate')?.value;
-  if (!hasFullAdminAccess || !sessionDate || activeOffReason || isStudentLocked(studentId, sessionDate)) {
+  if (!canClearStudentAttendance(studentId, sessionDate)) {
     return;
   }
   attendanceMap.delete(studentId);
@@ -447,7 +458,8 @@ window.clearStudentAttendance = async (studentId) => {
 };
 
 window.onPresentCheckboxChange = async (studentId, isChecked) => {
-  if (!isChecked && hasFullAdminAccess) {
+  const sessionDate = document.getElementById('attendanceDate')?.value || '';
+  if (!isChecked && canClearStudentAttendance(studentId, sessionDate)) {
     await window.clearStudentAttendance(studentId);
     return;
   }
@@ -455,7 +467,8 @@ window.onPresentCheckboxChange = async (studentId, isChecked) => {
 };
 
 window.onAbsentButtonClick = async (studentId, currentlyAbsent) => {
-  if (currentlyAbsent && hasFullAdminAccess) {
+  const sessionDate = document.getElementById('attendanceDate')?.value || '';
+  if (currentlyAbsent && canClearStudentAttendance(studentId, sessionDate)) {
     await window.clearStudentAttendance(studentId);
     return;
   }
@@ -478,7 +491,7 @@ window.toggleAttendanceRow = async (studentId) => {
     await window.setAttendanceStatus(studentId, 'present');
   } else if (current === 'present') {
     await window.setAttendanceStatus(studentId, 'absent');
-  } else if (current === 'absent' && hasFullAdminAccess) {
+  } else if (current === 'absent' && canClearStudentAttendance(studentId, sessionDate)) {
     await window.clearStudentAttendance(studentId);
   } else {
     await window.setAttendanceStatus(studentId, 'present');

@@ -2,7 +2,7 @@
 import { supabase, BELT_LEVELS, formatDateVN, sortByBeltLevel } from './config.js';
 import { checkAuthAndRole, logoutUser } from './auth.js';
 import { initAttendanceModule, refreshAttendanceStudents } from './attendance.js';
-import { initTuitionModule, refreshTuitionStudents } from './tuition.js';
+import { initTuitionModule, refreshTuitionStudents, refreshTuitionConfirmData } from './tuition.js';
 import { initExamsModule, refreshExamsStudents } from './exams.js';
 import { initStaffManagementModule, checkAndEnforcePasswordChange, resolveCurrentUserPosition } from './staff.js';
 
@@ -44,6 +44,14 @@ function formatPersonName(rawName) {
     .map(word => word.charAt(0).toLocaleUpperCase('vi-VN') + word.slice(1))
     .join(' ');
   return hasTrailingSpace ? `${formatted} ` : formatted;
+}
+
+function parseOptionalNumber(rawVal) {
+  if (rawVal === null || rawVal === undefined) return null;
+  const normalized = String(rawVal).trim().replace(',', '.');
+  if (!normalized) return null;
+  const num = Number(normalized);
+  return Number.isFinite(num) && num > 0 ? num : null;
 }
 
 async function resolveCurrentUserFullName(user, role) {
@@ -91,12 +99,12 @@ function renderMobileCombinedStudentCells(studentCode, fullName) {
   const codeText = String(studentCode || '').trim() || '-';
   const nameText = String(fullName || '').trim() || '-';
   return `
-    <td class="py-3 px-4 whitespace-nowrap sm:hidden">
-      <div class="font-mono text-xs font-semibold text-blue-800">${codeText}</div>
+    <td class="py-3 px-2.5 lg:px-3 whitespace-nowrap sm:hidden">
+      <div class="font-semibold text-blue-800">${codeText}</div>
       <div class="font-semibold text-slate-900">${nameText}</div>
     </td>
-    <td class="hidden sm:table-cell py-3 px-4 font-mono font-semibold text-blue-800 whitespace-nowrap">${codeText}</td>
-    <td class="hidden sm:table-cell py-3 px-4 font-semibold text-slate-900 whitespace-nowrap">${nameText}</td>
+    <td class="hidden sm:table-cell py-3 px-2.5 lg:px-3 font-semibold text-blue-800 whitespace-nowrap">${codeText}</td>
+    <td class="hidden sm:table-cell py-3 px-2.5 lg:px-3 font-semibold text-slate-900 whitespace-nowrap">${nameText}</td>
   `;
 }
 
@@ -610,7 +618,7 @@ function setActiveTab(targetTab) {
     }
   });
 
-  ['students', 'attendance', 'tuition', 'exams', 'staff'].forEach(tabName => {
+  ['students', 'attendance', 'tuition', 'tuition-confirm', 'exams', 'staff'].forEach(tabName => {
     const section = document.getElementById(`tab-${tabName}`);
     if (!section) return;
     if (tabName === targetTab) {
@@ -619,6 +627,10 @@ function setActiveTab(targetTab) {
       section.classList.add('hidden');
     }
   });
+
+  if (targetTab === 'tuition-confirm' && hasFullAdminAccess) {
+    refreshTuitionConfirmData();
+  }
 }
 
 function setupTabs() {
@@ -654,6 +666,9 @@ export async function loadStudents() {
 
   refreshAttendanceStudents(allStudents);
   refreshTuitionStudents(allStudents);
+  if (hasFullAdminAccess) {
+    await refreshTuitionConfirmData();
+  }
   if (canAccessExamsTab) {
     refreshExamsStudents(allStudents);
   }
@@ -673,9 +688,19 @@ function renderStudentsTable() {
   const filtered = allStudents.filter(s => {
     const codeMatch = (s.student_code || '').toLowerCase().includes(keyword);
     const nameMatch = (s.full_name || '').toLowerCase().includes(keyword);
+    const idNumberMatch = (s.id_number || '').toLowerCase().includes(keyword);
+    const eduMatch = (s.education_level || '').toLowerCase().includes(keyword);
     const parentPhoneMatch = (s.parent_phone || '').includes(keyword);
     const studentPhoneMatch = (s.student_phone || '').includes(keyword);
-    const matchKeyword = codeMatch || nameMatch || parentPhoneMatch || studentPhoneMatch;
+    const addressMatch = (s.address || '').toLowerCase().includes(keyword);
+    const matchKeyword =
+      codeMatch ||
+      nameMatch ||
+      idNumberMatch ||
+      eduMatch ||
+      parentPhoneMatch ||
+      studentPhoneMatch ||
+      addressMatch;
     const matchStatus = statusFilter === 'ALL' || s.status === statusFilter;
     return matchKeyword && matchStatus;
   });
@@ -684,7 +709,7 @@ function renderStudentsTable() {
 
   const tbody = document.getElementById('studentsTableBody');
   if (sortedFiltered.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="9" class="py-6 text-center text-slate-400">Không có võ sinh nào phù hợp với điều kiện lọc.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="13" class="py-6 text-center text-slate-400">Không có võ sinh nào phù hợp với điều kiện lọc.</td></tr>';
     return;
   }
 
@@ -698,33 +723,45 @@ function renderStudentsTable() {
       s.student_phone ? `<div><span class="font-semibold text-slate-700">HV:</span> ${s.student_phone}</div>` : ''
     ].filter(Boolean).join('') || '-';
 
+    const heightVal = s.height_cm !== null && s.height_cm !== undefined && s.height_cm !== '' ? `${s.height_cm} cm` : '';
+    const weightVal = s.weight_kg !== null && s.weight_kg !== undefined && s.weight_kg !== '' ? `${s.weight_kg} kg` : '';
+    const metricsText = [heightVal, weightVal].filter(Boolean).join(' • ') || '-';
+
+    const idNumberText = (s.id_number || '').trim() || '-';
+    const educationText = (s.education_level || '').trim() || '-';
+    const addressText = (s.address || '').trim() || '-';
+
     let actionButtons = '';
     if (hasFullAdminAccess) {
       actionButtons = `
-        <td class="py-3 px-4 text-right whitespace-nowrap space-x-2">
+        <td class="py-3 px-2.5 lg:px-3 text-right whitespace-nowrap space-x-2">
           <button onclick="window.editStudent('${s.id}')" class="text-blue-700 hover:underline font-medium">Sửa</button>
           <button onclick="window.deleteStudent('${s.id}', '${s.full_name}')" class="text-red-600 hover:underline font-medium">Xóa</button>
         </td>
       `;
     } else if (canStaffEditStudent(s)) {
       actionButtons = `
-        <td class="py-3 px-4 text-right whitespace-nowrap">
+        <td class="py-3 px-2.5 lg:px-3 text-right whitespace-nowrap">
           <button onclick="window.editStudent('${s.id}')" class="text-blue-700 hover:underline font-medium">Sửa</button>
         </td>
       `;
     } else {
-      actionButtons = `<td class="py-3 px-4 text-right whitespace-nowrap"></td>`;
+      actionButtons = `<td class="py-3 px-2.5 lg:px-3 text-right whitespace-nowrap"></td>`;
     }
 
     return `
       <tr class="hover:bg-slate-50">
         ${renderMobileCombinedStudentCells(s.student_code, s.full_name)}
-        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${formatDateVN(s.dob)}</td>
-        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${s.gender || '-'}</td>
-        <td class="py-3 px-4 text-slate-600 whitespace-nowrap leading-snug">${phoneLines}</td>
-        <td class="py-3 px-4 font-medium text-blue-900 whitespace-nowrap">${s.current_belt}</td>
-        <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${formatDateVN(s.join_date)}</td>
-        <td class="py-3 px-4 whitespace-nowrap">
+        <td class="py-3 px-2.5 lg:px-3 text-slate-600 whitespace-nowrap">${formatDateVN(s.dob)}</td>
+        <td class="py-3 px-2.5 lg:px-3 text-slate-600 whitespace-nowrap">${s.gender || '-'}</td>
+        <td class="py-3 px-2.5 lg:px-3 text-slate-600 whitespace-nowrap">${idNumberText}</td>
+        <td class="py-3 px-2.5 lg:px-3 text-slate-600 whitespace-nowrap">${educationText}</td>
+        <td class="py-3 px-2.5 lg:px-3 text-slate-600 whitespace-nowrap">${metricsText}</td>
+        <td class="py-3 px-2.5 lg:px-3 text-slate-600 whitespace-nowrap leading-snug">${phoneLines}</td>
+        <td class="py-3 px-2.5 lg:px-3 text-slate-600 max-w-[220px] xl:max-w-[300px] truncate" title="${addressText !== '-' ? addressText : ''}">${addressText}</td>
+        <td class="py-3 px-2.5 lg:px-3 font-medium text-blue-900 whitespace-nowrap">${s.current_belt}</td>
+        <td class="py-3 px-2.5 lg:px-3 text-slate-600 whitespace-nowrap">${formatDateVN(s.join_date)}</td>
+        <td class="py-3 px-2.5 lg:px-3 whitespace-nowrap">
           <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${statusClass}">${s.status}</span>
         </td>
         ${actionButtons}
@@ -754,6 +791,10 @@ function setupModalEvents() {
     form.reset();
     document.getElementById('studentId').value = '';
     document.getElementById('studentCode').value = '';
+    document.getElementById('idNumber').value = '';
+    document.getElementById('educationLevel').value = '';
+    document.getElementById('heightCm').value = '';
+    document.getElementById('weightKg').value = '';
     document.getElementById('address').value = '';
     document.getElementById('status').value = 'Đang tập';
     setStudentStatusFieldVisible(false);
@@ -770,6 +811,10 @@ function setupModalEvents() {
     e.preventDefault();
     const id = document.getElementById('studentId').value;
     const rawCode = document.getElementById('studentCode').value.trim().toUpperCase();
+    const rawIdNumber = document.getElementById('idNumber').value.trim();
+    const rawEducation = document.getElementById('educationLevel').value.trim();
+    const heightVal = parseOptionalNumber(document.getElementById('heightCm').value);
+    const weightVal = parseOptionalNumber(document.getElementById('weightKg').value);
     const rawStudentPhone = document.getElementById('studentPhone').value.trim();
     const rawParentPhone = document.getElementById('parentPhone').value.trim();
     const rawAddress = document.getElementById('address').value.trim();
@@ -780,6 +825,10 @@ function setupModalEvents() {
       full_name: formatPersonName(document.getElementById('fullName').value).trim(),
       dob: document.getElementById('dob').value,
       gender: document.getElementById('gender').value,
+      id_number: rawIdNumber ? rawIdNumber : null,
+      education_level: rawEducation ? rawEducation : null,
+      height_cm: heightVal,
+      weight_kg: weightVal,
       student_phone: rawStudentPhone ? rawStudentPhone : null,
       parent_phone: rawParentPhone ? rawParentPhone : null,
       address: rawAddress ? rawAddress : null,
@@ -836,6 +885,10 @@ window.editStudent = (id) => {
   document.getElementById('fullName').value = s.full_name;
   document.getElementById('dob').value = s.dob;
   document.getElementById('gender').value = s.gender;
+  document.getElementById('idNumber').value = s.id_number || '';
+  document.getElementById('educationLevel').value = s.education_level || '';
+  document.getElementById('heightCm').value = s.height_cm ?? '';
+  document.getElementById('weightKg').value = s.weight_kg ?? '';
   document.getElementById('studentPhone').value = s.student_phone || '';
   document.getElementById('parentPhone').value = s.parent_phone || '';
   document.getElementById('address').value = s.address || '';

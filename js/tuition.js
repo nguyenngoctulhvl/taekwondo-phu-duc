@@ -72,12 +72,16 @@ async function getCurrentCollectorName() {
 
 let hasFullAdminAccess = true;
 let activeStudents = [];
+let allStudentsRef = [];
 let tuitionMap = new Map();
+let pendingConfirmRows = [];
+let confirmModuleInitialized = false;
 
 export async function initTuitionModule(studentsList, fullAdmin = true) {
   hasFullAdminAccess = fullAdmin;
+  allStudentsRef = studentsList || [];
   activeStudents = sortByBeltLevel(
-    (studentsList || []).filter(s => s.status === 'Đang tập'),
+    allStudentsRef.filter(s => s.status === 'Đang tập'),
     s => s.current_belt
   );
 
@@ -90,6 +94,10 @@ export async function initTuitionModule(studentsList, fullAdmin = true) {
 
   await loadTuitionByMonth(monthInput.value);
 
+  if (hasFullAdminAccess) {
+    await initTuitionConfirmModule();
+  }
+
   setInterval(() => {
     if (!hasFullAdminAccess) {
       renderTuitionTable();
@@ -98,13 +106,17 @@ export async function initTuitionModule(studentsList, fullAdmin = true) {
 }
 
 export async function refreshTuitionStudents(studentsList) {
+  allStudentsRef = studentsList || [];
   activeStudents = sortByBeltLevel(
-    (studentsList || []).filter(s => s.status === 'Đang tập'),
+    allStudentsRef.filter(s => s.status === 'Đang tập'),
     s => s.current_belt
   );
   const monthInput = document.getElementById('tuitionMonthInput');
   if (monthInput && monthInput.value) {
     await loadTuitionByMonth(monthInput.value);
+  }
+  if (hasFullAdminAccess && confirmModuleInitialized) {
+    await refreshTuitionConfirmData();
   }
 }
 
@@ -246,6 +258,7 @@ window.toggleTuitionStatus = async (studentId, markAsPaid) => {
     is_paid: markAsPaid,
     paid_date: markAsPaid ? todayStr : null,
     collected_by: collectorName,
+    admin_confirmed: false,
     created_at: existing?.created_at || nowIso,
     updated_at: nowIso
   };
@@ -260,4 +273,166 @@ window.toggleTuitionStatus = async (studentId, markAsPaid) => {
   }
 
   await loadTuitionByMonth(yyyyMm);
+  if (hasFullAdminAccess && confirmModuleInitialized) {
+    await refreshTuitionConfirmData();
+  }
+};
+
+/* ========================================== */
+/* TAB XÁC NHẬN HỌC PHÍ (DÀNH CHO ADMIN)       */
+/* ========================================== */
+
+async function initTuitionConfirmModule() {
+  if (confirmModuleInitialized) {
+    await refreshTuitionConfirmData();
+    return;
+  }
+  confirmModuleInitialized = true;
+
+  document.getElementById('confirmCollectorFilter')?.addEventListener('change', renderTuitionConfirmTable);
+  document.getElementById('confirmMonthFilter')?.addEventListener('change', renderTuitionConfirmTable);
+  document.getElementById('confirmSearchInput')?.addEventListener('input', renderTuitionConfirmTable);
+
+  await refreshTuitionConfirmData();
+}
+
+export async function refreshTuitionConfirmData() {
+  if (!hasFullAdminAccess) return;
+
+  const { data, error } = await supabase
+    .from('tuition')
+    .select('*')
+    .eq('is_paid', true)
+    .eq('admin_confirmed', false)
+    .order('paid_date', { ascending: false });
+
+  if (error) {
+    alert('Lỗi tải danh sách xác nhận học phí: ' + error.message);
+    return;
+  }
+
+  const studentById = new Map();
+  allStudentsRef.forEach(s => studentById.set(s.id, s));
+
+  pendingConfirmRows = (data || [])
+    .map(row => {
+      const st = studentById.get(row.student_id);
+      return {
+        ...row,
+        student_code: st?.student_code || '-',
+        full_name: st?.full_name || 'Võ sinh không xác định',
+        collector: (row.collected_by || row.marked_by || '-').trim() || '-',
+        paidDateFormatted: row.paid_date ? formatDateVN(row.paid_date) : '-'
+      };
+    })
+    .sort((a, b) => {
+      const dA = a.paid_date || '';
+      const dB = b.paid_date || '';
+      if (dB !== dA) return dB.localeCompare(dA);
+      return String(a.full_name).localeCompare(String(b.full_name), 'vi');
+    });
+
+  populateConfirmFilterOptions();
+  renderTuitionConfirmTable();
+}
+
+function populateConfirmFilterOptions() {
+  const collectorSelect = document.getElementById('confirmCollectorFilter');
+  const monthSelect = document.getElementById('confirmMonthFilter');
+
+  if (collectorSelect) {
+    const prevCollector = collectorSelect.value || 'ALL';
+    const collectors = Array.from(new Set(pendingConfirmRows.map(r => r.collector).filter(Boolean))).sort((a, b) => a.localeCompare(b, 'vi'));
+    collectorSelect.innerHTML =
+      '<option value="ALL">Tất cả HLV / Người thu</option>' +
+      collectors.map(c => `<option value="${c}">${c}</option>`).join('');
+    collectorSelect.value = collectors.includes(prevCollector) ? prevCollector : 'ALL';
+  }
+
+  if (monthSelect) {
+    const prevMonth = monthSelect.value || 'ALL';
+    const months = Array.from(new Set(pendingConfirmRows.map(r => r.month_year).filter(Boolean))).sort((a, b) => {
+      const [mA, yA] = a.split('/').map(Number);
+      const [mB, yB] = b.split('/').map(Number);
+      return yB !== yA ? yB - yA : mB - mA;
+    });
+    monthSelect.innerHTML =
+      '<option value="ALL">Tất cả tháng</option>' +
+      months.map(m => `<option value="${m}">Tháng ${m}</option>`).join('');
+    monthSelect.value = months.includes(prevMonth) ? prevMonth : 'ALL';
+  }
+}
+
+function renderTuitionConfirmTable() {
+  const tbody = document.getElementById('tuitionConfirmTableBody');
+  const countEl = document.getElementById('confirmPendingCount');
+  if (!tbody) return;
+
+  const collectorFilter = document.getElementById('confirmCollectorFilter')?.value || 'ALL';
+  const monthFilter = document.getElementById('confirmMonthFilter')?.value || 'ALL';
+  const keyword = (document.getElementById('confirmSearchInput')?.value || '').toLowerCase().trim();
+
+  const filtered = pendingConfirmRows.filter(r => {
+    const matchCollector = collectorFilter === 'ALL' || r.collector === collectorFilter;
+    const matchMonth = monthFilter === 'ALL' || r.month_year === monthFilter;
+    const matchKeyword =
+      !keyword ||
+      (r.full_name || '').toLowerCase().includes(keyword) ||
+      (r.student_code || '').toLowerCase().includes(keyword) ||
+      (r.collector || '').toLowerCase().includes(keyword) ||
+      (r.month_year || '').toLowerCase().includes(keyword) ||
+      (r.paidDateFormatted || '').toLowerCase().includes(keyword);
+    return matchCollector && matchMonth && matchKeyword;
+  });
+
+  if (countEl) {
+    countEl.textContent = filtered.length;
+  }
+
+  if (filtered.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="6" class="py-6 text-center text-slate-400">Không có khoản học phí nào đang chờ xác nhận.</td></tr>';
+    return;
+  }
+
+  tbody.innerHTML = filtered.map(r => `
+    <tr id="confirm-row-${r.id}" class="hover:bg-slate-50 transition">
+      <td class="py-3 px-4 text-center whitespace-nowrap">
+        <input
+          type="checkbox"
+          onchange="window.confirmTuitionPayment('${r.id}', this.checked, this)"
+          title="Tích xác nhận đã kiểm tra và chi tiền cho HLV"
+          class="w-5 h-5 accent-emerald-600 rounded cursor-pointer"
+        >
+      </td>
+      ${renderMobileCombinedStudentCells(r.student_code, r.full_name)}
+      <td class="py-3 px-4 text-slate-700 font-semibold whitespace-nowrap">${r.collector}</td>
+      <td class="py-3 px-4 font-medium text-blue-900 whitespace-nowrap">${r.month_year ? `Tháng ${r.month_year}` : '-'}</td>
+      <td class="py-3 px-4 text-slate-600 whitespace-nowrap">${r.paidDateFormatted}</td>
+    </tr>
+  `).join('');
+}
+
+window.confirmTuitionPayment = async (tuitionId, isChecked, checkboxEl) => {
+  if (!hasFullAdminAccess || !isChecked || !tuitionId) return;
+
+  if (checkboxEl) checkboxEl.disabled = true;
+
+  const { error } = await supabase
+    .from('tuition')
+    .update({
+      admin_confirmed: true,
+      updated_at: new Date().toISOString()
+    })
+    .eq('id', tuitionId);
+
+  if (error) {
+    if (checkboxEl) checkboxEl.disabled = false;
+    checkboxEl.checked = false;
+    alert('Lỗi xác nhận học phí: ' + error.message);
+    return;
+  }
+
+  pendingConfirmRows = pendingConfirmRows.filter(item => item.id !== tuitionId);
+  populateConfirmFilterOptions();
+  renderTuitionConfirmTable();
 };
